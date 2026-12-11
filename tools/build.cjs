@@ -69,7 +69,11 @@ for (const m of ['cave','forest','ruins']) {
   if (fs.existsSync(path.join(root, img))) stages[m] = data(img);
   if (fs.existsSync(path.join(root, mus))) bgm[m] = `data:audio/ogg;base64,${fs.readFileSync(path.join(root, mus)).toString('base64')}`;
 }
-const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => read('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds));
+// 카드 이펙트: assets/cardfx/<이름>.webp (검정 배경 → 화면에서 screen 합성)
+const cardfx = {};
+const cardfxDir = path.join(root, 'assets/cardfx');
+if (fs.existsSync(cardfxDir)) for (const f of fs.readdirSync(cardfxDir).sort()) if (/\.(webp|png)$/.test(f)) cardfx[f.replace(/\.\w+$/, '')] = data(`assets/cardfx/${f}`);
+const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => read('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
 const portrait = data('assets/placeholders/monster-portrait-pixel-tall.svg');
 const silhouette = data('assets/placeholders/monster-shadow-walk-2f.svg');
 html = html.replace('<link rel="stylesheet" href="style.css">', `<style>\n${css}\n</style>`)

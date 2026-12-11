@@ -10,6 +10,7 @@ const STAGES = (() => { try { return __HVS_STAGES__; } catch { return {}; } })()
 const BGM = (() => { try { return __HVS_BGM__; } catch { return {}; } })();
 const SOUND_PACKS = (() => { try { return __HVS_SOUNDS__; } catch { return {}; } })();
 const FX = (() => { try { return __HVS_FX__; } catch { return {}; } })();
+const CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
 const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
 const restart = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
 const fmt = v => Number(String(v || 0).replace(/,/g, '')).toLocaleString('ko-KR');
@@ -58,6 +59,7 @@ function makeFoe(m) {
   el.innerHTML = '<div class="frame"><div class="num"></div><div class="art"><img alt=""></div><div class="name"></div><div class="cbar"><u></u></div></div><b class="gem"></b><div class="fxl"></div>';
   el.addEventListener('click', () => { if (!el.classList.contains('dead')) { post('target', { id: el.dataset.id }); setTarget(el.dataset.id); } });
   el.style.animationDelay = `${cards.size * 90}ms`;
+  el.addEventListener('animationend', e => { if (e.animationName === 'foeIn') el.classList.add('ready'); });
   return el;
 }
 let targetId = '';
@@ -85,7 +87,7 @@ function renderFoes(list) {
     el.classList.toggle('named', isNamed(m));
     const wasDead = el.classList.contains('dead');
     el.classList.toggle('dead', isDead(m));
-    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); }
+    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); killFx(el); }
     el._seen = true;
   });
   // 타깃이 쓰러졌으면 가장 앞의 살아 있는 카드로
@@ -98,7 +100,7 @@ function damageOn(el, amount, crit, cls = '') {
   if (!el) return;
   const d = document.createElement('div');
   d.className = `dmg${crit ? ' crit' : ''}${cls ? ' ' + cls : ''}`;
-  d.textContent = fmt(amount);
+  d.innerHTML = `${crit && !cls ? '<small>CRITICAL</small>' : ''}${fmt(amount)}`;
   d.style.left = `${40 + Math.random() * 20}%`;
   el.querySelector('.fxl').append(d);
   setTimeout(() => d.remove(), 1000);
@@ -239,21 +241,136 @@ function applyState(state) {
   if (!state.battleActive && !state.completion && !(state.monsters || []).length) setText($('#feed-text'), '전투를 기다리는 중');
 }
 
+
+// ── 타격감: 이펙트 그림(검정 배경을 screen 합성) · 파편 · 화면 흔들림 · 히트스톱 · 플래시 ──
+const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; app.append(fxLayer);
+const flashEl = document.createElement('div'); flashEl.id = 'flash'; app.append(flashEl);
+const ELEM_COLOR = { phys:['#fff6d8','#ffd36a'], fire:['#fff1a8','#ff6a2a'], cold:['#e9fbff','#6fd3ff'], elec:['#f6eaff','#a77bff'], wind:['#eaffef','#4fe38f'], holy:['#fffbe6','#ffd45a'], dark:['#f0d9ff','#8a3cff'], heal:['#eafff2','#4fe38f'], blood:['#ffd9d9','#ff3b4e'] };
+const ELEM_FX = { phys:'slash', fire:'fire', cold:'cold', elec:'elec', wind:'wind', holy:'holy', dark:'dark' };
+const lowFx = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// app 좌표(디자인 px)로 요소의 가운데
+function centerOf(el) {
+  const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(), s = a.width / app.offsetWidth || 1;
+  return { x: (r.left + r.width / 2 - a.left) / s, y: (r.top + r.height / 2 - a.top) / s, w: r.width / s, h: r.height / s };
+}
+function sprite(name, at, size, { rot = 0, dur = 520, cls = '', hue = 0 } = {}) {
+  const src = CARDFX[name]; if (!src) return null;
+  const im = document.createElement('img'); im.src = src; im.alt = ''; im.className = `fxs ${cls}`;
+  im.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--r:${rot}deg;animation-duration:${dur}ms;${hue ? `filter:hue-rotate(${hue}deg)` : ''}`;
+  fxLayer.append(im); setTimeout(() => im.remove(), dur + 40); return im;
+}
+function sparks(at, n, colors, { speed = 160, size = 7, life = 520, gravity = 0, shard = false } = {}) {
+  if (lowFx()) n = Math.ceil(n / 3);
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'); p.className = shard ? 'shard' : 'spark';
+    const a = Math.random() * Math.PI * 2, v = speed * (.45 + Math.random() * .75);
+    const dx = Math.cos(a) * v, dy = Math.sin(a) * v + gravity;
+    const sz = size * (.5 + Math.random());
+    p.style.cssText = `left:${at.x}px;top:${at.y}px;width:${shard ? sz * 1.6 : sz}px;height:${shard ? sz * 2.2 : sz}px;--dx:${dx}px;--dy:${dy}px;--rot:${(Math.random() * 720 - 360) | 0}deg;--c1:${colors[0]};--c2:${colors[1]};animation-duration:${life * (.7 + Math.random() * .5)}ms`;
+    fxLayer.append(p); setTimeout(() => p.remove(), life * 1.25);
+  }
+}
+function ring(at, size, color, dur = 420) {
+  const r = document.createElement('i'); r.className = 'ring';
+  r.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--c:${color};animation-duration:${dur}ms`;
+  fxLayer.append(r); setTimeout(() => r.remove(), dur + 40);
+}
+function shake(power = 1) {
+  if (lowFx()) return;
+  app.style.setProperty('--sk', `${Math.min(14, 5 * power)}px`);
+  restart(app, 'shake', 300);
+}
+function flash(color = 'rgba(255,255,255,.55)', dur = 160) {
+  flashEl.style.background = color; flashEl.style.animationDuration = `${dur}ms`; restart(flashEl, 'on', dur + 20);
+}
+// 히트스톱: 맞은 카드를 잠깐 멈춘 뒤 튕겨 나가게
+function hitstop(el, ms, crit) {
+  el.classList.remove('hit', 'hitc'); void el.offsetWidth;
+  el.style.setProperty('--kx', `${(Math.random() * 2 - 1) * (crit ? 16 : 9)}px`);
+  el.style.setProperty('--kr', `${(Math.random() * 2 - 1) * (crit ? 7 : 4)}deg`);
+  el.classList.add('freeze');
+  setTimeout(() => { el.classList.remove('freeze'); el.classList.add(crit ? 'hitc' : 'hit'); setTimeout(() => el.classList.remove('hit', 'hitc'), 420); }, ms);
+}
+function hitFx(el, event) {
+  const c = centerOf(el), elem = ELEM_FX[event.element] ? event.element : 'phys', col = ELEM_COLOR[elem];
+  const crit = Boolean(event.critical), big = c.w * 1.55;
+  hitstop(el, crit ? 90 : 45, crit);
+  const at = { x: c.x, y: c.y - c.h * .06 };
+  if (elem === 'phys') sprite(Math.random() < .5 || !CARDFX.cross ? 'slash' : 'cross', at, big, { rot: (Math.random() * 40 - 20) | 0, dur: 380, cls: 'cut' });
+  else sprite(ELEM_FX[elem], at, big * 1.05, { rot: (Math.random() * 30 - 15) | 0, dur: 560 });
+  sprite('spark', at, big * .8, { rot: (Math.random() * 90) | 0, dur: 300, cls: 'pop' });
+  sparks(at, crit ? 26 : 14, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
+  ring(at, c.w * (crit ? 1.9 : 1.3), col[1], crit ? 520 : 380);
+  if (crit) {
+    sprite('crit', at, big * 1.5, { dur: 700, cls: 'boom' });
+    flash('rgba(255,236,170,.45)', 180); shake(2.2);
+  } else shake(event.amount > 5000 ? 1.2 : .6);
+}
+function killFx(el) {
+  const c = centerOf(el);
+  sprite('shatter', c, c.w * 2.1, { dur: 800, cls: 'boom' });
+  sparks(c, 18, ['#fff4c8', '#d9a441'], { speed: 230, size: 10, life: 900, gravity: 120, shard: true });
+  ring(c, c.w * 2.2, '#ffd36a', 600); shake(1.6);
+  el.classList.add('shatter'); setTimeout(() => el.classList.remove('shatter'), 700);
+}
+function hurtFx(att, amount, crit) {
+  const hc = $('#hero-card'), c = centerOf(hc);
+  if (att) {
+    const a = centerOf(att);
+    att.style.setProperty('--lx', `${(c.x - a.x) * .18}px`); att.style.setProperty('--ly', `${(c.y - a.y) * .18}px`);
+    restart(att, 'strike', 380);
+  }
+  setTimeout(() => {
+    restart(hc, 'hurt', 380);
+    sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
+    sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
+    restart($('#vignette'), 'on', 620); shake(crit ? 2 : 1);
+  }, att ? 150 : 0);
+}
+function castFx(element) {
+  const hc = $('#hero-card'), c = centerOf(hc), col = ELEM_COLOR[element] || ELEM_COLOR.phys;
+  const mc = document.createElement('i'); mc.className = 'circle';
+  mc.style.cssText = `left:${c.x}px;top:${c.y + c.h * .38}px;width:${c.w * 1.8}px;height:${c.w * .7}px;--c:${col[1]}`;
+  fxLayer.append(mc); setTimeout(() => mc.remove(), 900);
+  sparks({ x: c.x, y: c.y + c.h * .3 }, 12, col, { speed: 90, size: 5, life: 800, gravity: -160 });
+}
+function healFx() {
+  const hc = $('#hero-card'), c = centerOf(hc);
+  sprite('heal', c, c.w * 1.8, { dur: 900, cls: 'rise' });
+  sparks(c, 14, ELEM_COLOR.heal, { speed: 70, size: 6, life: 1000, gravity: -140 });
+}
+// 내 카드가 대상으로 짧게 돌진(가로는 반쯤만)
+function lungeTo(el) {
+  const hc = $('#hero-card'); if (!el) return restart(hc, 'lunge', 340);
+  const a = centerOf(hc), b = centerOf(el);
+  hc.style.setProperty('--lx', `${(b.x - a.x) * .12}px`); hc.style.setProperty('--ly', `${(b.y - a.y) * .16}px`);
+  restart(hc, 'lunge', 340);
+}
+// 큰 콤보 숫자
+let comboHide = 0;
+function showCombo(n) {
+  const el = $('#combo'); if (n < 2) return;
+  el.innerHTML = `<b>${n}</b><span>COMBO</span>`;
+  el.className = n >= 10 ? 'on hot' : n >= 5 ? 'on warm' : 'on';
+  void el.offsetWidth; el.classList.add('pop');
+  clearTimeout(comboHide); comboHide = setTimeout(() => { el.className = ''; }, 1700);
+}
+
 // ── 이벤트(타격·피격·아이템·드랍) ──
 function nameOf(id) { return cards.get(id)?.querySelector('.name')?.textContent || '몬스터'; }
 function onEvent(event) {
   const hc = $('#hero-card');
   if (event.kind === 'player-action') {
-    restart(hc, 'lunge', 340);
-    if (event.action === 'skill') castSound(event.element); else playSfx('swing');
+    lungeTo(cards.get(targetId));
+    if (event.action === 'skill') { castSound(event.element); castFx(event.element); } else playSfx('swing');
     return;
   }
   if (event.kind === 'monster-hit') {
     const el = cards.get(event.id); if (!el) return;
-    restart(el, 'hit', 340);
+    hitFx(el, event);
     damageOn(el, event.amount, event.critical);
     hitSound(event.element, event.critical, event.action === 'normal');
-    const c = bumpCombo(), nm = esc(nameOf(event.id));
+    const c = bumpCombo(), nm = esc(nameOf(event.id)); showCombo(c);
     feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}${c > 1 ? ` · <em>${c} COMBO!</em>` : ''}`);
     log(event.critical ? '✸' : '⚔', `${nm}에게 <b>${fmt(event.amount)}</b> 피해`);
     if (c > 2 && c % 3 === 0) log('✦', `${c} COMBO!`, 'gold');
@@ -261,16 +378,15 @@ function onEvent(event) {
   }
   if (event.kind === 'player-hit') {
     const att = cards.get(event.attackerId);
-    if (att) restart(att, 'hit', 200);
-    restart(hc, 'hurt', 360);
-    damageOn(hc, event.amount, event.critical, 'taken');
+    hurtFx(att, event.amount, event.critical);
+    setTimeout(() => damageOn(hc, event.amount, event.critical, 'taken'), att ? 150 : 0);
     playBuf('monsterHit', .7); hitVoice03();
     feed(`${att ? `<em>${esc(nameOf(event.attackerId))}</em>의 공격 · ` : ''}${fmt(event.amount)} 피해를 받음`);
     log('🛡', `${att ? esc(nameOf(event.attackerId)) + '에게 ' : ''}<b>${fmt(event.amount)}</b> 피격`);
     return;
   }
   if (event.kind === 'item') {
-    playBuf(event.item === 'scroll' ? 'scroll' : 'potion', .7);
+    playBuf(event.item === 'scroll' ? 'scroll' : 'potion', .7); healFx();
     log(event.item === 'scroll' ? '📜' : '⚗', `${esc(event.name || (event.item === 'scroll' ? '스크롤' : '포션'))} 사용`, 'heal');
     return;
   }
