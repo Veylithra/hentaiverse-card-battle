@@ -22,11 +22,11 @@ const isDead = m => Boolean(m.defeated) || m.hp === 0;
 
 // ── 화면 크기: 1600×900(가로) 또는 430×932(세로) 디자인을 통째로 맞춘다 ──
 function fit() {
-  const W = innerWidth, H = innerHeight, tall = H > W * 1.05, ml = !tall && W / H > 1.9 && H < 560;
+  const W = innerWidth, H = innerHeight, tall = H > W * 1.05, ml = !tall && W / H > 1.85;
   app.classList.toggle('pv', tall); app.classList.toggle('ml', ml);
   const s = tall ? Math.min(W / 430, H / 932) : ml ? Math.min(W / 1400, H / 640) : Math.min(W / 1600, H / 900);
   app.style.setProperty('--s', s.toFixed(4));
-  lastJpxRect = ''; requestAnimationFrame(reportJpxRect);
+  lastJpxRect = ''; requestAnimationFrame(reportJpxRect); buffSig = '';
 }
 let lastJpxRect = '';
 addEventListener('resize', fit);
@@ -106,17 +106,32 @@ function damageOn(el, amount, crit, cls = '') {
   setTimeout(() => d.remove(), 1000);
 }
 
+
+// ── 캐릭터 6프레임 공식(횡스크롤과 같음): 0·1 대기, 2 공격·스킬, 3 피격, 4·5 HP 30% 이하 ──
+let heroKeys = [], heroWounded = false, heroMode = 'idle', heroModeUntil = 0, heroTick = 0;
+const heroSrc = i => assets.get(heroKeys[Math.min(i, heroKeys.length - 1)] || '') || '';
+function drawHero() {
+  if (!heroKeys.length) return;
+  const six = heroKeys.length >= 6;
+  if (heroMode !== 'idle' && performance.now() > heroModeUntil) heroMode = 'idle';
+  const i = heroMode === 'skill' ? 2 : heroMode === 'hit' ? (six ? 3 : 1) : heroWounded ? 4 + (heroTick % 2) : heroTick % 2;
+  const src = heroSrc(i), img = $('#hero-art');
+  if (src && img.getAttribute('src') !== src) img.src = src;
+}
+function heroPose(mode, ms) { heroMode = mode; heroModeUntil = performance.now() + ms; drawHero(); setTimeout(drawHero, ms + 20); }
+setInterval(() => { heroTick++; drawHero(); }, 480);
+
 // ── 내 카드 · 프로필 ──
 let heroSig = '';
 const JOB_TITLE = { 'shield-knight':'THE KNIGHT', 'two-handed':'THE WARRIOR', 'dagger-rogue':'THE ROGUE', katana:'THE SAMURAI', mace:'THE PALADIN', saint:'THE SAINT',
   'fire-mage':'THE MAGICIAN', 'ice-mage':'THE MAGICIAN', 'lightning-mage':'THE MAGICIAN', 'wind-mage':'THE MAGICIAN', 'dark-witch':'THE WITCH', mage:'THE MAGICIAN' };
 function setHero(p) {
   if (!p) return;
-  const key = p.frameKeys?.[0], src = key ? assets.get(key) : '';
-  if (src && src !== heroSig) {
-    heroSig = src; $('#hero-art').src = src;
-    $('#avatar').style.backgroundImage = `url("${src}")`;
-  }
+  heroKeys = p.frameKeys || [];
+  heroWounded = Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3 && heroKeys.length >= 6;
+  const src = heroSrc(0);
+  if (src && src !== heroSig) { heroSig = src; $('#avatar').style.backgroundImage = `url("${src}")`; figureBox(heroSrc(2)); figureBox(src); }
+  drawHero();
   if (p.name) { setText($('#hero-name'), p.name); setText($('#hero-card-name'), p.name); }
   setText($('#hero-title'), JOB_TITLE[p.char] || JOB_TITLE[p.job] || 'THE HERO');
   const lv = p.level?.value; setText($('#hero-level'), Number.isFinite(lv) ? `Lv.${lv}` : 'Lv.—');
@@ -134,13 +149,24 @@ function setHero(p) {
 // ── 버프 · 퀵바 · 커맨드 ──
 let buffSig = '', quickSig = '';
 function renderBuffs(list) {
-  const sig = JSON.stringify(list); if (sig === buffSig) return; buffSig = sig;
-  $('#buffs').replaceChildren(...list.map(b => {
+  const box = $('#buffs');
+  const sig = JSON.stringify([list, box.clientWidth]); if (sig === buffSig) return; buffSig = sig;
+  // 한 줄에 들어가는 만큼만 보이고, 넘치면 마지막 칸을 "+N"으로
+  const size = parseFloat(getComputedStyle(box).getPropertyValue('--bs')) || 34, gap = parseFloat(getComputedStyle(box).columnGap) || 6;
+  const cap = Math.max(1, Math.floor((box.clientWidth + gap) / (size + gap)));
+  const shown = list.length > cap ? list.slice(0, cap - 1) : list;
+  const items = shown.map(b => {
     const el = document.createElement('div'); el.className = 'buff'; el.title = b.name || '';
     const img = document.createElement('img'); img.src = b.src; img.alt = ''; img.referrerPolicy = 'no-referrer';
     const t = document.createElement('span'); t.textContent = b.turns || '';
     el.append(img, t); return el;
-  }));
+  });
+  if (list.length > shown.length) {
+    const rest = list.slice(shown.length), more = document.createElement('div');
+    more.className = 'buff more'; more.textContent = `+${rest.length}`; more.title = rest.map(b => `${b.name || ''}${b.turns ? ` (${b.turns})` : ''}`).join('\n');
+    items.push(more);
+  }
+  box.replaceChildren(...items);
 }
 function renderQuick(list) {
   const sig = JSON.stringify(list); if (sig === quickSig) return; quickSig = sig;
@@ -302,6 +328,7 @@ function hitFx(el, event) {
   sparks(at, crit ? 26 : 14, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
   ring(at, c.w * (crit ? 1.9 : 1.3), col[1], crit ? 520 : 380);
   if (crit) {
+    cutIn('crit', elem);
     sprite('crit', at, big * 1.5, { dur: 700, cls: 'boom' });
     flash('rgba(255,236,170,.45)', 180); shake(2.2);
   } else shake(event.amount > 5000 ? 1.2 : .6);
@@ -321,7 +348,7 @@ function hurtFx(att, amount, crit) {
     restart(att, 'strike', 380);
   }
   setTimeout(() => {
-    restart(hc, 'hurt', 380);
+    restart(hc, 'hurt', 380); heroPose('hit', 380);
     sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
     sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
     restart($('#vignette'), 'on', 620); shake(crit ? 2 : 1);
@@ -339,6 +366,62 @@ function healFx() {
   sprite('heal', c, c.w * 1.8, { dur: 900, cls: 'rise' });
   sparks(c, 14, ELEM_COLOR.heal, { speed: 70, size: 6, life: 1000, gravity: -140 });
 }
+
+// ── 컷인: 스킬·치명타 때 내 캐릭터 상반신을 크게(6프레임 중 2번 공격 프레임 → 0번 대기로) ──
+let cutinOn = (() => { try { return localStorage.getItem('hvcb-cutin') !== '0'; } catch { return true; } })();
+let cutinAt = 0;
+const ELEM_NAME = { fire:'FIRE', cold:'FROST', elec:'THUNDER', wind:'GALE', holy:'HOLY', dark:'DARK', phys:'SKILL' };
+function cutIn(kind, element = 'phys') {
+  const now = performance.now();
+  if (!cutinOn || lowFx() || now - cutinAt < 3500 || !heroKeys.length) return;
+  cutinAt = now;
+  const col = ELEM_COLOR[element] || ELEM_COLOR.phys, f2 = heroSrc(2), f0 = heroSrc(0);
+  const el = document.createElement('div'); el.className = `cutin ${kind}`;
+  el.style.setProperty('--c1', col[0]); el.style.setProperty('--c2', kind === 'crit' ? '#ffb02e' : col[1]);
+  el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><img class="ci-hero" alt=""><img class="ci-hero idle" alt=""><b class="ci-word">${kind === 'crit' ? 'CRITICAL!' : (ELEM_NAME[element] || 'SKILL') + '!'}</b><span class="ci-name">${esc($('#hero-name').textContent)}</span></div>`;
+  const [img, idle] = el.querySelectorAll('img'), band = el.querySelector('.ci-band');
+  img.src = f2 || f0; idle.src = f0 || f2;
+  app.append(el);
+  placeUpperBody(img, band, f2 || f0); placeUpperBody(idle, band, f2 || f0);
+  // 공격 프레임(2)을 보여 준 뒤 대기 프레임(0)으로: 두 장을 미리 깔고 바꿔 끼워 깜빡임이 없게
+  if (f0 && f2 && f0 !== f2) setTimeout(() => { img.style.visibility = 'hidden'; idle.style.visibility = 'visible'; }, 520);
+  setTimeout(() => el.remove(), 1000);
+}
+
+// 그림에서 캐릭터가 차지한 영역(불투명 픽셀)을 한 번 재 두고, 머리~가슴이 띠를 채우도록 키워 둔다
+const figBoxes = new Map();
+function figureBox(src) {
+  if (!src) return Promise.resolve(null);
+  if (figBoxes.has(src)) return figBoxes.get(src);
+  const job = new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = 160, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth));
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d'); g.drawImage(im, 0, 0, W, H);
+        const d = g.getImageData(0, 0, W, H).data;
+        let x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) return res(null);
+        // 머리 쪽 가로 가운데: 윗부분 30%의 픽셀만으로 잡는다(무기·방패가 옆으로 뻗어도 얼굴이 가운데)
+        let sx = 0, n = 0; const yTop = y0 + (y1 - y0) * .3;
+        for (let y = y0; y <= yTop; y++) for (let x = x0; x <= x1; x++) if (d[(y * W + x) * 4 + 3] > 40) { sx += x; n++; }
+        const k = im.naturalWidth / W;
+        res({ nw: im.naturalWidth, nh: im.naturalHeight, x0: x0 * k, y0: y0 * k, x1: (x1 + 1) * k, y1: (y1 + 1) * k, cx: (n ? sx / n : (x0 + x1) / 2) * k });
+      } catch { res(null); }
+    };
+    im.onerror = () => res(null); im.src = src;
+  });
+  figBoxes.set(src, job); return job;
+}
+async function placeUpperBody(img, band, src) {
+  const b = await figureBox(src); if (!b || !img.isConnected) return;
+  const H = band.offsetHeight, figH = b.y1 - b.y0, scale = H / (figH * .40);
+  const top = -(b.y0 - figH * .03) * scale, left = band.offsetWidth * .24 - b.cx * scale;
+  Object.assign(img.style, { width: `${b.nw * scale}px`, height: `${b.nh * scale}px`, left: `${left}px`, top: `${top}px`, transform: 'rotate(7deg)', transformOrigin: `${b.cx * scale}px ${(b.y0 + figH * .25) * scale}px` });
+}
+
 // 내 카드가 대상으로 짧게 돌진(가로는 반쯤만)
 function lungeTo(el) {
   const hc = $('#hero-card'); if (!el) return restart(hc, 'lunge', 340);
@@ -361,8 +444,8 @@ function nameOf(id) { return cards.get(id)?.querySelector('.name')?.textContent 
 function onEvent(event) {
   const hc = $('#hero-card');
   if (event.kind === 'player-action') {
-    lungeTo(cards.get(targetId));
-    if (event.action === 'skill') { castSound(event.element); castFx(event.element); } else playSfx('swing');
+    lungeTo(cards.get(targetId)); heroPose('skill', 420);
+    if (event.action === 'skill') { castSound(event.element); castFx(event.element); cutIn('skill', event.element); } else playSfx('swing');
     return;
   }
   if (event.kind === 'monster-hit') {
@@ -445,6 +528,7 @@ setInterval(syncBgmToggle, 500);
   sel.addEventListener('change', () => { setSoundPack(sel.value); unlockAudio(); post('setting', { key: 'soundPack', value: sel.value }); setTimeout(() => playBuf('hit', .7), 150); });
 })();
 $('#sound-hint').addEventListener('click', unlockAudio);
+{ const cb = $('#cutin-toggle'); cb.checked = cutinOn; cb.addEventListener('change', () => { cutinOn = cb.checked; try { localStorage.setItem('hvcb-cutin', cutinOn ? '1' : '0'); } catch {} if (cutinOn) { cutinAt = 0; cutIn('skill', 'holy'); } }); }
 // 결과창
 const showNative = () => { result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };
 $('#result-native').addEventListener('click', showNative);
