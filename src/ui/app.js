@@ -55,13 +55,80 @@ let lastRound = 0, sigFoes = '';
 function cardArt(m) { return m.card || m.portrait || ''; }
 function makeFoe(m) {
   const el = document.createElement('article');
-  el.className = 'card foe';
-  el.innerHTML = '<div class="frame"><div class="num"></div><div class="art"><img alt=""></div><div class="name"></div><div class="cbar"><u></u></div></div><b class="gem"></b><div class="fxl"></div>';
+  el.className = 'card foe drawing';
+  el.innerHTML = '<div class="frame"><div class="num"></div><div class="art"><img alt=""></div><div class="name"></div><div class="cbar"><u></u></div><i class="holo"></i><i class="glare"></i></div><b class="gem"></b><div class="cback"></div><div class="fxl"></div>';
   el.addEventListener('click', () => { if (!el.classList.contains('dead')) { post('target', { id: el.dataset.id }); setTarget(el.dataset.id); } });
-  el.style.animationDelay = `${cards.size * 90}ms`;
-  el.addEventListener('animationend', e => { if (e.animationName === 'foeIn') el.classList.add('ready'); });
+  tiltable(el);
   return el;
 }
+// ── 드로우: 덱에서 뒷면으로 날아와 자리에서 뒤집힌다 ──
+let drawQueue = 0, drawResetAt = 0;
+function pileCenter(sel) {
+  const p = document.querySelector(sel);
+  if (p && p.offsetParent && getComputedStyle(p.closest('.piles')).display !== 'none') return centerOf(p);
+  return { x: 60, y: app.offsetHeight - 40, w: 100, h: 140 };   // 세로 화면처럼 덱이 안 보이면 왼쪽 아래 구석에서
+}
+function drawCard(el) {
+  const now = performance.now();
+  if (now > drawResetAt) drawQueue = 0;
+  const delay = drawQueue++ * 110; drawResetAt = now + 700;
+  requestAnimationFrame(() => {
+    el.classList.remove('drawing');
+    if (lowFx() || !el.animate) return;
+    const c = centerOf(el), d = pileCenter('.deck .pile-cards');
+    const dx = d.x - c.x, dy = d.y - c.y, sc = Math.min(1, d.w / c.w);
+    el.classList.add('flying');
+    const a = el.animate([
+      { transform: `translate(${dx}px,${dy}px) rotateZ(-10deg) rotateY(180deg) scale(${sc})`, offset: 0 },
+      { transform: 'translate(0,-18px) rotateZ(2deg) rotateY(180deg) scale(1.05)', offset: .55 },
+      { transform: 'translate(0,-10px) rotateY(90deg) scale(1.08)', offset: .78 },
+      { transform: 'none', offset: 1 },
+    ], { duration: 720, delay, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'backwards' });
+    setTimeout(() => { if (soundEnabled) playBuf('swing', .22); restart(foesEl.closest('.app').querySelector('.deck'), 'give', 260); }, delay);
+    setTimeout(() => { if (soundEnabled) playBuf('gem', .18); }, delay + 560);
+    a.onfinish = a.oncancel = () => el.classList.remove('flying');
+  });
+  return delay + 720;
+}
+// 처치한 카드의 그림자가 처치 더미로 날아간다(원래 카드는 회색으로 자리에 남음)
+function toGrave(el) {
+  if (lowFx()) return;
+  const c = centerOf(el), g = pileCenter('.grave .pile-cards');
+  const ghost = el.cloneNode(true); ghost.classList.remove('target', 'hit', 'hitc', 'freeze', 'shatter', 'flying', 'drawing');
+  ghost.classList.add('ghost'); ghost.style.cssText = `left:${c.x - c.w / 2}px;top:${c.y - c.h / 2}px;width:${c.w}px;height:${c.h}px;--cw:${c.w}px`;
+  app.append(ghost);
+  const a = ghost.animate([
+    { transform: 'none', opacity: 1 },
+    { transform: `translate(${(g.x - c.x) * .4}px,${(g.y - c.y) * .4 - 60}px) rotate(-14deg) scale(.85)`, opacity: 1, offset: .45 },
+    { transform: `translate(${g.x - c.x}px,${g.y - c.y}px) rotate(-6deg) scale(${Math.min(1, g.w / c.w)})`, opacity: .9 },
+  ], { duration: 650, delay: 380, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'backwards' });
+  a.onfinish = () => { ghost.remove(); restart(document.querySelector('.grave'), 'take', 320); };
+}
+// ── 카드 3D 기울기와 광택(마우스가 있는 기기만) ──
+const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+function tiltable(el) {
+  if (!canHover) return;
+  el.addEventListener('pointermove', e => {
+    const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+    el.style.rotate = `${-py} ${px} 0 ${(Math.hypot(px, py) * 22).toFixed(1)}deg`;
+    el.style.setProperty('--mx', `${((px + .5) * 100).toFixed(1)}%`); el.style.setProperty('--my', `${((py + .5) * 100).toFixed(1)}%`);
+    el.classList.add('tilt');
+  });
+  el.addEventListener('pointerleave', () => { el.style.rotate = ''; el.classList.remove('tilt'); });
+}
+// ── 네임드 첫 등장: WARNING 컷인(라운드마다 한 번) ──
+let warnedRound = -1;
+function warnCutIn(m) {
+  if (!cutinOn || lowFx() || warnedRound === lastRound) return;
+  warnedRound = lastRound; cutinAt = performance.now();
+  const el = document.createElement('div'); el.className = 'cutin warn';
+  el.style.setProperty('--c1', '#ffe2a0'); el.style.setProperty('--c2', '#ff2a48');
+  el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><i class="ci-tape"></i><img class="ci-mon" alt=""><b class="ci-word">WARNING</b><span class="ci-name">${esc(m.name || 'NAMED')}</span></div>`;
+  el.querySelector('img').src = cardArt(m);
+  app.append(el); playBuf('named', .7);
+  setTimeout(() => el.remove(), 1300);
+}
+
 let targetId = '';
 function setTarget(id) { targetId = id; for (const [k, el] of cards) el.classList.toggle('target', k === id && !el.classList.contains('dead')); }
 function renderFoes(list) {
@@ -74,8 +141,10 @@ function renderFoes(list) {
   foesEl.classList.toggle('many', items.length > 5);
   items.forEach((m, i) => {
     let el = cards.get(m.id);
-    if (!el) { el = makeFoe(m); el.dataset.id = m.id; cards.set(m.id, el); }
+    let fresh = false;
+    if (!el) { el = makeFoe(m); el.dataset.id = m.id; cards.set(m.id, el); fresh = true; }
     if (foesEl.children[i] !== el) foesEl.insertBefore(el, foesEl.children[i] || null);
+    if (fresh) { const t = isDead(m) ? (el.classList.remove('drawing'), 0) : drawCard(el); if (isNamed(m) && !isDead(m)) setTimeout(() => warnCutIn(m), t + 120); }
     setText(el.querySelector('.num'), roman(i + 1));
     setText(el.querySelector('.name'), m.name || '몬스터');
     el.title = m.name || '';
@@ -84,10 +153,10 @@ function renderFoes(list) {
     if (src && img.getAttribute('src') !== src) img.src = src;
     const hp = Number.isFinite(m.hp) ? Math.max(0, Math.min(100, m.hp)) : (isDead(m) ? 0 : 100);
     el.querySelector('.cbar').style.setProperty('--r', `${hp}%`);
-    el.classList.toggle('named', isNamed(m));
+    el.classList.toggle('named', isNamed(m)); el.classList.toggle('own', Boolean(m.ownArt));
     const wasDead = el.classList.contains('dead');
     el.classList.toggle('dead', isDead(m));
-    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); killFx(el); }
+    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); killFx(el); toGrave(el); }
     el._seen = true;
   });
   // 타깃이 쓰러졌으면 가장 앞의 살아 있는 카드로
@@ -193,7 +262,10 @@ function applyMap(id, setting) {
   id = ['cave', 'forest', 'ruins'].includes(id) ? id : 'cave';
   if (id === mapId) return;
   mapId = id;
-  $('#room-art').style.backgroundImage = STAGES[id] ? `url("${STAGES[id]}")` : '';
+  // 장식 홀 그림이 있으면 그걸 깔고 맵마다 색만 바꾼다(동굴=보라, 숲=초록, 신전=금빛)
+  const ra = $('#room-art');
+  if (CARDFX.hall) { ra.style.backgroundImage = `url("${CARDFX.hall}")`; ra.classList.add('hall'); ra.dataset.map = id; }
+  else ra.style.backgroundImage = STAGES[id] ? `url("${STAGES[id]}")` : '';
   app.dataset.map = id;
   playBgm();
 }
@@ -201,7 +273,9 @@ function applyMap(id, setting) {
 // ── 상태 적용 ──
 let resultDismissedFor = '', lastCompletion = '';
 function resolveAssets(state) {
-  (state.monsters || []).forEach(m => { if (m.portraitKey) m.portrait = assets.get(m.portraitKey) || ''; m.card = (m.cardKey && assets.get(m.cardKey)) || m.portrait || ''; });
+  (state.monsters || []).forEach(m => { if (m.portraitKey) m.portrait = assets.get(m.portraitKey) || ''; m.card = (m.cardKey && assets.get(m.cardKey)) || m.portrait || '';
+    // 카드배틀 전용 네임드 카드 그림(assets/cardfx/n-<키>.webp)이 있으면 그걸 쓴다
+    const nk = String(m.cardKey || '').replace(/^(?:named-icon|card-elite):/, ''); if (CARDFX[`n-${nk}`]) { m.card = CARDFX[`n-${nk}`]; m.ownArt = true; } });
 }
 function applyState(state) {
   resolveAssets(state);
@@ -558,5 +632,6 @@ addEventListener('message', event => {
   if (type === 'hv-side-scroll:gesture') unlockAudio();
   if (type === 'hv-side-scroll:events' && Array.isArray(event.data.events)) event.data.events.forEach(onEvent);
 });
+if (CARDFX.cardback) document.documentElement.style.setProperty('--cardback', `url("${CARDFX.cardback}")`);
 fit();
 post('ready');

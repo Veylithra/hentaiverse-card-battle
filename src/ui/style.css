@@ -88,9 +88,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fxl{position:absolute;inset:0;pointer-events:none;z-index:8}
 
 /* 적 카드 배치 */
-.foes{left:50%;top:150px;height:440px;transform:translateX(-50%);width:calc(var(--cw) * 5 + var(--gx) * 4 + 20px);display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:var(--gy) var(--gx);--cw:156px;--gx:26px;--gy:22px}
+.foes{perspective:1100px;left:50%;top:150px;height:440px;transform:translateX(-50%);width:calc(var(--cw) * 5 + var(--gx) * 4 + 20px);display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:var(--gy) var(--gx);--cw:156px;--gx:26px;--gy:22px}
 .foes.many{--cw:128px;--gx:22px;--gy:20px;top:96px;height:490px}
-.foe{animation:foeIn .45s cubic-bezier(.2,.8,.3,1.2) both}
+.foe{transform-style:preserve-3d;transition:rotate .18s ease-out}
 .foe:hover{transform:translateY(-4px)}
 .foe.target{transform:translateY(-8px);box-shadow:0 0 0 3px #b9a2ff,0 0 26px rgba(170,140,255,.8),0 14px 28px rgba(0,0,0,.6)}
 .foe.named{background:linear-gradient(155deg,#fffbe0,#f0b54a 30%,#fff0b0 52%,#c27a1a 78%,#ffe39a);box-shadow:0 0 26px rgba(255,200,90,.55),0 12px 26px rgba(0,0,0,.6)}
@@ -135,6 +135,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* 덱 · 버림 */
 .piles{left:44px;bottom:18px;display:flex;gap:26px;align-items:flex-end}
 .pile{position:relative;width:126px;height:178px}
+.pile-cards{position:absolute;inset:0}
 .pile-cards i{position:absolute;inset:0;border-radius:11px;background:linear-gradient(155deg,#fff0c2,#b88a43 40%,#e9c27a 60%,#8a5f26);padding:5px}
 .pile-cards i::after{content:"";position:absolute;inset:5px;border-radius:7px;background:radial-gradient(circle at 50% 45%,#6d4aa8,#2b1d45 70%);box-shadow:inset 0 0 0 1px rgba(233,194,122,.6)}
 .pile-cards i:nth-child(1){transform:translate(-8px,8px) rotate(-6deg)}.pile-cards i:nth-child(2){transform:translate(-4px,4px) rotate(-3deg)}
@@ -242,7 +243,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* ── 타격감 ── */
 #fx{position:absolute;inset:0;z-index:25;pointer-events:none;overflow:visible}
-.foe.ready{animation:none}
 #fx>*{position:absolute;transform:translate(-50%,-50%)}
 .fxs{object-fit:contain;animation:fxs .5s ease-out forwards}
 @keyframes fxs{0%{opacity:0;transform:translate(-50%,-50%) rotate(var(--r)) scale(.55)}18%{opacity:1;transform:translate(-50%,-50%) rotate(var(--r)) scale(1.04)}100%{opacity:0;transform:translate(-50%,-50%) rotate(var(--r)) scale(1.18)}}
@@ -323,3 +323,54 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ci-hero.idle{visibility:hidden}
 .pv .ci-band{top:calc(50% - 110px);height:220px}.pv .ci-hero{left:28%}.pv .ci-word{font-size:52px;right:6%}.pv .ci-name{font-size:15px;right:7%;bottom:22px}
 .ml .ci-band{top:calc(50% - 110px);height:220px}
+
+/* ── 카드 뒷면 · 드로우 ── */
+:root{--cardback:radial-gradient(circle at 50% 45%,#6d4aa8,#2b1d45 70%)}
+.foe .frame,.foe .gem{backface-visibility:hidden}
+.cback{position:absolute;inset:0;border-radius:12px;background:var(--cardback) center/cover no-repeat,#2b1d45;transform:rotateY(180deg);backface-visibility:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.6);pointer-events:none}
+.foe.drawing{visibility:hidden}
+.foe.flying{z-index:30;filter:none}
+.deck .pile-cards i:last-child::after{background:var(--cardback) center/cover no-repeat,radial-gradient(circle at 50% 45%,#6d4aa8,#2b1d45 70%)}
+.deck .pile-cards i:last-child::before{content:none}
+.deck .pile-cards i:not(:last-child)::after{background:var(--cardback) center/cover no-repeat;filter:brightness(.7)}
+.deck.give .pile-cards i:last-child{animation:give .26s ease-out}
+@keyframes give{40%{transform:translate(6px,-10px) rotate(4deg)}}
+.grave.take .pile-cards{animation:take .32s ease-out}
+@keyframes take{30%{transform:scale(1.08) rotate(-3deg)}}
+.ghost{position:absolute;z-index:29;pointer-events:none;filter:grayscale(.6) brightness(.9)}
+.ghost .gem,.ghost .fxl{display:none}
+/* ── 홀로그램(네임드) · 광택 ── */
+.holo,.glare{position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit}
+.holo{display:none}
+.foe.named .holo{display:block;opacity:.55;mix-blend-mode:color-dodge;background:linear-gradient(115deg,transparent 25%,rgba(255,80,200,.55) 38%,rgba(80,240,255,.55) 46%,rgba(255,250,120,.55) 54%,rgba(140,255,160,.45) 60%,transparent 72%);background-size:260% 260%;animation:holo 3.2s linear infinite}
+.foe.named.tilt .holo{animation:none;background-position:var(--mx) var(--my);opacity:.8}
+@keyframes holo{0%{background-position:100% 100%}100%{background-position:-60% -60%}}
+.foe.named::before{content:"";position:absolute;inset:-3px;border-radius:14px;z-index:-1;background:conic-gradient(from var(--ang,0deg),#ff6ad5,#ffd36a,#6af0ff,#a46aff,#ff6ad5);filter:blur(5px);opacity:.85;animation:spin 3s linear infinite}
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes spin{to{--ang:360deg}}
+.foe.named.dead::before,.foe.named.dead .holo{display:none}
+.glare{opacity:0;transition:opacity .2s;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.38),transparent 45%);mix-blend-mode:soft-light}
+.foe.tilt .glare{opacity:1}
+.foe.tilt{z-index:5}
+.foe.dead{rotate:none !important}
+/* ── WARNING 컷인 ── */
+.cutin.warn .ci-band{background:linear-gradient(90deg,rgba(40,4,10,.97),rgba(120,10,30,.95) 50%,rgba(40,4,10,.97));animation-duration:1.3s}
+.cutin.warn .ci-word{color:#fff;-webkit-text-stroke-color:#c0001e;letter-spacing:.08em;right:12%;animation:ciWarn 1.3s ease-out forwards}
+@keyframes ciWarn{0%{opacity:0;scale:2}10%{opacity:1;scale:1}20%,40%,60%{opacity:1}30%,50%{opacity:.35}85%{opacity:1}100%{opacity:0}}
+.cutin.warn .ci-name{animation-duration:1.3s;color:#ffe2a0}
+.cutin.warn::before{animation-duration:1.3s;background:rgba(40,0,8,.5)}
+.ci-tape{position:absolute;left:0;right:0;height:22px;top:6px;background:repeating-linear-gradient(-45deg,#ffd000 0 18px,#111 18px 36px);opacity:.9;box-shadow:0 238px 0 0 transparent}
+.ci-tape::after{content:"";position:absolute;left:0;right:0;height:22px;top:204px;background:inherit}
+.pv .ci-tape::after,.ml .ci-tape::after{top:164px}
+.ci-mon{position:absolute;left:12%;top:8%;height:84%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:10px;border:3px solid #ffe2a0;transform:rotate(7deg);box-shadow:0 0 24px #ff2a48;animation:ciHero 1.3s cubic-bezier(.15,.9,.2,1) forwards}
+/* ── 장식 홀 배경 ── */
+.room-art.hall+.room-tint{opacity:.72}
+.room-art.hall{inset:0;filter:brightness(.72) saturate(1);transform:none;transition:filter .6s}
+.room-art.hall[data-map="forest"]{filter:brightness(.6) saturate(.9) hue-rotate(-150deg)}
+.room-art.hall[data-map="ruins"]{filter:brightness(.62) saturate(.8) hue-rotate(135deg)}
+
+/* 카드배틀 전용 네임드 그림은 창을 꽉 채운다 */
+.foe.own .art img{left:0;top:0;width:100%;height:100%;transform:none;object-fit:cover;object-position:50% 18%;filter:none}
+.foe.own .art::after{background:linear-gradient(180deg,transparent 78%,rgba(20,12,34,.55))}
+.grave .pile-cards i::after{background:var(--cardback) center/cover no-repeat,#2b1d45}
+.grave .pile-cards i::before{content:"✝";font-size:46px;color:#e8e0f0;text-shadow:0 0 10px #000}
