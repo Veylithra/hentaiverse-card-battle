@@ -1,0 +1,362 @@
+// 헨버스 카드배틀 화면 (iframe 안에서 동작)
+// 부모 스크립트(횡스크롤 엔진에서 갈라져 나옴)가 보내는 메시지: asset(그림 1회), state(전투 상태), events(타격·피격), sfx
+const $ = selector => document.querySelector(selector);
+const app = $('#app');
+const foesEl = $('#foes');
+const banner = $('#banner');
+const result = $('#result');
+const assets = new Map();
+const STAGES = (() => { try { return __HVS_STAGES__; } catch { return {}; } })();
+const BGM = (() => { try { return __HVS_BGM__; } catch { return {}; } })();
+const SOUND_PACKS = (() => { try { return __HVS_SOUNDS__; } catch { return {}; } })();
+const FX = (() => { try { return __HVS_FX__; } catch { return {}; } })();
+const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
+const restart = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+const fmt = v => Number(String(v || 0).replace(/,/g, '')).toLocaleString('ko-KR');
+const post = (type, extra = {}) => parent.postMessage({ type: `hv-side-scroll:${type}`, ...extra }, '*');
+const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
+const roman = n => ROMAN[n - 1] || String(n);
+const isNamed = m => m.rarity === 'elite' || m.rarity === 'rare';
+const isDead = m => Boolean(m.defeated) || m.hp === 0;
+
+// ── 화면 크기: 1600×900(가로) 또는 430×932(세로) 디자인을 통째로 맞춘다 ──
+function fit() {
+  const W = innerWidth, H = innerHeight, tall = H > W * 1.05, ml = !tall && W / H > 1.9 && H < 560;
+  app.classList.toggle('pv', tall); app.classList.toggle('ml', ml);
+  const s = tall ? Math.min(W / 430, H / 932) : ml ? Math.min(W / 1400, H / 640) : Math.min(W / 1600, H / 900);
+  app.style.setProperty('--s', s.toFixed(4));
+  lastJpxRect = ''; requestAnimationFrame(reportJpxRect);
+}
+let lastJpxRect = '';
+addEventListener('resize', fit);
+
+/*@AUDIO@*/
+
+// ── 행동 로그 ──
+const LOG_MAX = 7;
+function log(icon, html, cls = '') {
+  const ol = $('#log'), li = document.createElement('li');
+  li.className = cls; li.innerHTML = `<i>${icon}</i><span>${html}</span>`;
+  ol.prepend(li);
+  while (ol.children.length > LOG_MAX) ol.lastChild.remove();
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+function feed(html) { const f = $('#feed'); $('#feed-text').innerHTML = html; restart(f, 'pop', 400); }
+function showBanner(text) { banner.textContent = text; restart(banner, 'show', 1450); }
+
+// ── 콤보: 1.6초 안에 연달아 때리면 올라간다 ──
+let combo = 0, comboAt = 0;
+function bumpCombo() { const now = performance.now(); combo = now - comboAt < 1600 ? combo + 1 : 1; comboAt = now; return combo; }
+
+// ── 적 카드 ──
+const cards = new Map();   // id → element
+let lastRound = 0, sigFoes = '';
+function cardArt(m) { return m.card || m.portrait || ''; }
+function makeFoe(m) {
+  const el = document.createElement('article');
+  el.className = 'card foe';
+  el.innerHTML = '<div class="frame"><div class="num"></div><div class="art"><img alt=""></div><div class="name"></div><div class="cbar"><u></u></div></div><b class="gem"></b><div class="fxl"></div>';
+  el.addEventListener('click', () => { if (!el.classList.contains('dead')) { post('target', { id: el.dataset.id }); setTarget(el.dataset.id); } });
+  el.style.animationDelay = `${cards.size * 90}ms`;
+  return el;
+}
+let targetId = '';
+function setTarget(id) { targetId = id; for (const [k, el] of cards) el.classList.toggle('target', k === id && !el.classList.contains('dead')); }
+function renderFoes(list) {
+  const items = [...list].sort((a, b) => String(a.slot).localeCompare(String(b.slot)));
+  const sig = JSON.stringify(items.map(m => [m.id, m.name, m.hp, isDead(m), Boolean(cardArt(m)), m.rarity]));
+  if (sig === sigFoes) return;
+  sigFoes = sig;
+  const keep = new Set(items.map(m => m.id));
+  for (const [id, el] of cards) if (!keep.has(id)) { el.remove(); cards.delete(id); }
+  foesEl.classList.toggle('many', items.length > 5);
+  items.forEach((m, i) => {
+    let el = cards.get(m.id);
+    if (!el) { el = makeFoe(m); el.dataset.id = m.id; cards.set(m.id, el); }
+    if (foesEl.children[i] !== el) foesEl.insertBefore(el, foesEl.children[i] || null);
+    setText(el.querySelector('.num'), roman(i + 1));
+    setText(el.querySelector('.name'), m.name || '몬스터');
+    el.title = m.name || '';
+    setText(el.querySelector('.gem'), m.slot || '');
+    const img = el.querySelector('img'), src = cardArt(m);
+    if (src && img.getAttribute('src') !== src) img.src = src;
+    const hp = Number.isFinite(m.hp) ? Math.max(0, Math.min(100, m.hp)) : (isDead(m) ? 0 : 100);
+    el.querySelector('.cbar').style.setProperty('--r', `${hp}%`);
+    el.classList.toggle('named', isNamed(m));
+    const wasDead = el.classList.contains('dead');
+    el.classList.toggle('dead', isDead(m));
+    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); }
+    el._seen = true;
+  });
+  // 타깃이 쓰러졌으면 가장 앞의 살아 있는 카드로
+  const alive = items.filter(m => !isDead(m));
+  if (!alive.some(m => m.id === targetId)) setTarget(alive[0]?.id || '');
+  else setTarget(targetId);
+  setText($('#grave-n'), items.filter(isDead).length);
+}
+function damageOn(el, amount, crit, cls = '') {
+  if (!el) return;
+  const d = document.createElement('div');
+  d.className = `dmg${crit ? ' crit' : ''}${cls ? ' ' + cls : ''}`;
+  d.textContent = fmt(amount);
+  d.style.left = `${40 + Math.random() * 20}%`;
+  el.querySelector('.fxl').append(d);
+  setTimeout(() => d.remove(), 1000);
+}
+
+// ── 내 카드 · 프로필 ──
+let heroSig = '';
+const JOB_TITLE = { 'shield-knight':'THE KNIGHT', 'two-handed':'THE WARRIOR', 'dagger-rogue':'THE ROGUE', katana:'THE SAMURAI', mace:'THE PALADIN', saint:'THE SAINT',
+  'fire-mage':'THE MAGICIAN', 'ice-mage':'THE MAGICIAN', 'lightning-mage':'THE MAGICIAN', 'wind-mage':'THE MAGICIAN', 'dark-witch':'THE WITCH', mage:'THE MAGICIAN' };
+function setHero(p) {
+  if (!p) return;
+  const key = p.frameKeys?.[0], src = key ? assets.get(key) : '';
+  if (src && src !== heroSig) {
+    heroSig = src; $('#hero-art').src = src;
+    $('#avatar').style.backgroundImage = `url("${src}")`;
+  }
+  if (p.name) { setText($('#hero-name'), p.name); setText($('#hero-card-name'), p.name); }
+  setText($('#hero-title'), JOB_TITLE[p.char] || JOB_TITLE[p.job] || 'THE HERO');
+  const lv = p.level?.value; setText($('#hero-level'), Number.isFinite(lv) ? `Lv.${lv}` : 'Lv.—');
+  for (const k of ['hp', 'mp', 'sp']) {
+    const v = p[k], r = Number.isFinite(v?.ratio) ? Math.max(0, Math.min(1, v.ratio)) : null;
+    const bar = $(`#v-${k}`); bar.style.setProperty('--r', `${r === null ? 0 : r * 100}%`);
+    const text = v?.text || (r === null ? '—' : `${Math.round(r * 100)}%`);
+    setText(bar.querySelector('b'), text);
+    setText($(`#s-${k}`), String(text).split('/')[0].trim());
+  }
+  const hr = p.hp?.ratio; $('#hero-hp').style.width = `${Number.isFinite(hr) ? Math.max(0, Math.min(1, hr)) * 100 : 100}%`;
+  $('#hero-hp').parentElement.style.setProperty('--r', '100%');
+}
+
+// ── 버프 · 퀵바 · 커맨드 ──
+let buffSig = '', quickSig = '';
+function renderBuffs(list) {
+  const sig = JSON.stringify(list); if (sig === buffSig) return; buffSig = sig;
+  $('#buffs').replaceChildren(...list.map(b => {
+    const el = document.createElement('div'); el.className = 'buff'; el.title = b.name || '';
+    const img = document.createElement('img'); img.src = b.src; img.alt = ''; img.referrerPolicy = 'no-referrer';
+    const t = document.createElement('span'); t.textContent = b.turns || '';
+    el.append(img, t); return el;
+  }));
+}
+function renderQuick(list) {
+  const sig = JSON.stringify(list); if (sig === quickSig) return; quickSig = sig;
+  $('#quickbar').replaceChildren(...list.map((q, index) => {
+    const b = document.createElement('button'); b.type = 'button'; b.title = q.title || `단축 ${index + 1}`;
+    const img = document.createElement('img'); img.alt = ''; img.src = q.src; img.referrerPolicy = 'no-referrer';
+    b.append(img); b.addEventListener('click', () => post('quick', { index })); return b;
+  }));
+}
+let heroOptSig = '';
+function renderHeroOptions(options, current) {
+  const sig = JSON.stringify([options.map(o => [o.k, o.chars.length]), current.style, current.char]);
+  if (sig === heroOptSig) return; heroOptSig = sig;
+  const st = $('#hero-style'), ch = $('#hero-char');
+  st.replaceChildren(...options.map(o => new Option(o.label, o.k, false, o.k === current.style)));
+  const pack = options.find(o => o.k === current.style) || options[0];
+  ch.replaceChildren(new Option('자동 (JPX 직업)', 'auto'), ...pack.chars.map(c => new Option(c.label, c.id)));
+  ch.value = pack.chars.some(c => c.id === current.char) ? current.char : 'auto';
+}
+
+// ── 맵: 맵 그림을 방 배경으로(흐리게) ──
+function applyMap(id, setting) {
+  if (setting) document.querySelectorAll('#map-opts [data-map]').forEach(b => b.classList.toggle('on', b.dataset.map === setting));
+  id = ['cave', 'forest', 'ruins'].includes(id) ? id : 'cave';
+  if (id === mapId) return;
+  mapId = id;
+  $('#room-art').style.backgroundImage = STAGES[id] ? `url("${STAGES[id]}")` : '';
+  app.dataset.map = id;
+  playBgm();
+}
+
+// ── 상태 적용 ──
+let resultDismissedFor = '', lastCompletion = '';
+function resolveAssets(state) {
+  (state.monsters || []).forEach(m => { if (m.portraitKey) m.portrait = assets.get(m.portraitKey) || ''; m.card = (m.cardKey && assets.get(m.cardKey)) || m.portrait || ''; });
+}
+function applyState(state) {
+  resolveAssets(state);
+  setText($('#battle-type'), state.battleType || '');
+  const round = Number(state.round) || 0, total = Number(state.total) || 0;
+  setText($('#round-roman'), round ? `ROUND ${roman(round)}` : (state.battleActive ? 'BATTLE' : 'READY'));
+  setText($('#round-num'), round ? `${round}${total ? ` / ${total}` : ''}` : '—');
+  setText($('#deck-n'), total ? Math.max(0, total - round) : 0);
+  const enc = state.encounter || '';
+  setText($('#encounter-time'), enc ? enc.replace(/^ready/i, '준비') : '—');
+  $('#encounter').classList.toggle('ready', /^ready/i.test(enc));
+  setText($('#stamina'), state.stamina || '—');
+  for (const cmd of state.commands || []) {
+    const b = document.querySelector(`.act[data-cmd="${cmd.key}"]`); if (!b) continue;
+    b.disabled = !cmd.available; b.classList.toggle('is-active', Boolean(cmd.active));
+  }
+  renderQuick(state.quick || []);
+  renderBuffs(state.buffs || []);
+  setHero(state.player);
+  if (state.heroOptions) renderHeroOptions(state.heroOptions, state.heroSetting || {});
+  saintMode = state.player?.char === 'saint';
+  hitVoiceOn = state.hitVoice !== false; heroStyleNow = state.player?.style || heroStyleNow;
+  { const hv = $('#hit-voice'); if (hv && hv.checked !== hitVoiceOn) hv.checked = hitVoiceOn; }
+  // JPX
+  const jpx = state.jpx, jb = $('#jpx-main');
+  jb.hidden = !jpx; $('#jpx-panel').hidden = !state.jpxPanel;
+  setText($('#jpx-panel'), state.jpxPanel?.view === 'full' ? 'JPX 창 닫기' : 'JPX 창');
+  if (jpx) {
+    const mode = /AUTO/.test(jpx.mode) ? 'AUTO' : /MANUAL/.test(jpx.mode) ? 'MANUAL' : 'JPX';
+    setText($('#jpx-mode'), mode); setText($('#jpx-delay'), jpx.delay ? `${jpx.delay}ms` : '—');
+    jb.classList.toggle('mode-auto', mode === 'AUTO');
+    const stop = String(jpx.stop || '').trim(); jb.classList.toggle('jpx-stop', !!stop);
+    if (stop) setText($('#jpx-delay'), '멈춤');
+    jb.title = stop ? `JPX 멈춤: ${stop}` : 'JPX 수동/자동 전환';
+  }
+  reportJpxRect();
+  // 소리
+  soundEnabled = state.soundEnabled !== false;
+  $('#sound-toggle').classList.toggle('is-off', !soundEnabled);
+  applyMap(state.map, state.mapSetting);
+  if (performance.now() > bgmLocalUntil) setBgmVol(state.bgm);
+  if (state.soundPack) setSoundPack(state.soundPack);
+  updateSoundHint();
+  // 라운드
+  if (round && round !== lastRound) {
+    if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
+    log('✧', `ROUND ${roman(round)} 시작`, 'gold');
+    lastRound = round; combo = 0;
+    for (const el of cards.values()) el.remove(); cards.clear(); sigFoes = '';
+  }
+  renderFoes(state.monsters || []);
+  // 결과창
+  const ckey = state.completion ? `${round}|${state.completion}` : '';
+  if (ckey && ckey !== resultDismissedFor) {
+    if (ckey !== lastCompletion) {
+      lastCompletion = ckey;
+      setText($('#result-title'), /defeat|lose|fled|패배/i.test(state.completion) ? 'DEFEAT' : 'VICTORY');
+      setText($('#result-text'), state.completion);
+    }
+    setText($('#result-close'), state.completionAction === 'next' ? '다음 라운드' : '전투 마치기');
+    result.hidden = false;
+  } else if (!ckey) { result.hidden = true; resultDismissedFor = ''; }
+  if (!state.battleActive && !state.completion && !(state.monsters || []).length) setText($('#feed-text'), '전투를 기다리는 중');
+}
+
+// ── 이벤트(타격·피격·아이템·드랍) ──
+function nameOf(id) { return cards.get(id)?.querySelector('.name')?.textContent || '몬스터'; }
+function onEvent(event) {
+  const hc = $('#hero-card');
+  if (event.kind === 'player-action') {
+    restart(hc, 'lunge', 340);
+    if (event.action === 'skill') castSound(event.element); else playSfx('swing');
+    return;
+  }
+  if (event.kind === 'monster-hit') {
+    const el = cards.get(event.id); if (!el) return;
+    restart(el, 'hit', 340);
+    damageOn(el, event.amount, event.critical);
+    hitSound(event.element, event.critical, event.action === 'normal');
+    const c = bumpCombo(), nm = esc(nameOf(event.id));
+    feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}${c > 1 ? ` · <em>${c} COMBO!</em>` : ''}`);
+    log(event.critical ? '✸' : '⚔', `${nm}에게 <b>${fmt(event.amount)}</b> 피해`);
+    if (c > 2 && c % 3 === 0) log('✦', `${c} COMBO!`, 'gold');
+    return;
+  }
+  if (event.kind === 'player-hit') {
+    const att = cards.get(event.attackerId);
+    if (att) restart(att, 'hit', 200);
+    restart(hc, 'hurt', 360);
+    damageOn(hc, event.amount, event.critical, 'taken');
+    playBuf('monsterHit', .7); hitVoice03();
+    feed(`${att ? `<em>${esc(nameOf(event.attackerId))}</em>의 공격 · ` : ''}${fmt(event.amount)} 피해를 받음`);
+    log('🛡', `${att ? esc(nameOf(event.attackerId)) + '에게 ' : ''}<b>${fmt(event.amount)}</b> 피격`);
+    return;
+  }
+  if (event.kind === 'item') {
+    playBuf(event.item === 'scroll' ? 'scroll' : 'potion', .7);
+    log(event.item === 'scroll' ? '📜' : '⚗', `${esc(event.name || (event.item === 'scroll' ? '스크롤' : '포션'))} 사용`, 'heal');
+    return;
+  }
+  if (event.kind === 'drop') {
+    playSfx('gem', { heavy: event.gain !== 'exp' && event.gain !== 'credit' });
+    log(event.gain === 'credit' ? '💰' : event.gain === 'exp' ? '✦' : '💎', esc(event.item), 'gold');
+    const d = document.createElement('div'); d.className = 'drop'; d.textContent = event.item;
+    d.style.top = `${560 - (document.querySelectorAll('.drop').length * 40)}px`;
+    if (event.color) d.style.color = event.color;
+    app.append(d); setTimeout(() => d.remove(), 2300);
+  }
+}
+// 성녀 스킬음 등은 audio 쪽에서 onEvent를 감싼다
+{ const base = onEvent; onEvent = function (e) { if (e.kind === 'player-action' && saintMode) saintSkill03(); base(e); }; }
+
+// ── 버튼 연결(횡스크롤과 같은 메시지) ──
+document.querySelectorAll('.act[data-cmd]').forEach(b => b.addEventListener('click', () => post('command', { key: b.dataset.cmd })));
+$('#jpx-main').addEventListener('click', () => post('jpx-toggle'));
+$('#jpx-panel').addEventListener('click', () => post('jpx-panel'));
+function reportJpxRect() {
+  const jb = $('#jpx-main'); if (jb.hidden) return;
+  const r = jb.getBoundingClientRect(), pad = r.width * .05;
+  const rect = { x: Math.round(r.left + pad), y: Math.round(r.top + pad), w: Math.round(r.width - pad * 2), h: Math.round(r.height - pad * 2) };
+  const sig = JSON.stringify(rect); if (sig === lastJpxRect) return; lastJpxRect = sig;
+  post('jpx-rect', rect);
+}
+$('#sound-toggle').addEventListener('click', () => post('sound-toggle'));
+$('#refresh-button').addEventListener('click', () => post('refresh'));
+$('#settings-refresh').addEventListener('click', () => post('refresh'));
+$('#close-button').addEventListener('click', () => parent.postMessage({ type: 'hv-side-scroll-test:close' }, '*'));
+const toggleSheet = (id, other) => { const p = $(id); p.hidden = !p.hidden; $(other).hidden = true; };
+$('#settings-button').addEventListener('click', () => toggleSheet('#settings-panel', '#deco'));
+$('#deco-button').addEventListener('click', () => toggleSheet('#deco', '#settings-panel'));
+$('#settings-close').addEventListener('click', () => { $('#settings-panel').hidden = true; });
+$('#hero-style').addEventListener('change', e => post('setting', { key: 'heroStyle', value: e.target.value }));
+$('#hero-char').addEventListener('change', e => post('setting', { key: 'heroChar', value: e.target.value }));
+document.querySelectorAll('#map-opts [data-map]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#map-opts [data-map]').forEach(x => x.classList.toggle('on', x === b));
+  unlockAudio(); post('setting', { key: 'map', value: b.dataset.map });
+}));
+var settingsDragging = false, bgmLastOn = .5, bgmLocalUntil = 0;
+{ const r = $('#bgm-vol');
+  r.addEventListener('input', () => { settingsDragging = true; bgmLocalUntil = performance.now() + 4000; const v = +r.value / 100; setText($('#bgm-text'), v ? `${r.value}%` : '끔'); bgmVol = v; if (bgmNode && audio) bgmNode.g.gain.setTargetAtTime(bgmLevel(), audio.currentTime, .1); unlockAudio(); playBgm(); });
+  r.addEventListener('change', () => { settingsDragging = false; post('setting', { key: 'bgm', value: +r.value / 100 }); }); }
+function syncBgmToggle() { const t = $('#bgm-toggle'); const on = bgmVol > 0; t.classList.toggle('is-off', !on); t.setAttribute('aria-pressed', String(on)); if (on) bgmLastOn = bgmVol; }
+$('#bgm-toggle').addEventListener('click', () => {
+  const v = bgmVol > 0 ? 0 : (bgmLastOn || .5);
+  bgmLocalUntil = performance.now() + 4000; unlockAudio(); bgmVol = v; syncBgmToggle(); setBgmVol(v); playBgm();
+  post('setting', { key: 'bgm', value: v });
+});
+setInterval(syncBgmToggle, 500);
+(function soundPackSelect() {
+  const sel = $('#sound-pack');
+  for (const [id, p] of Object.entries(SOUND_PACKS)) sel.append(new Option(p.label || id, id));
+  sel.value = soundPack;
+  sel.addEventListener('change', () => { setSoundPack(sel.value); unlockAudio(); post('setting', { key: 'soundPack', value: sel.value }); setTimeout(() => playBuf('hit', .7), 150); });
+})();
+$('#sound-hint').addEventListener('click', unlockAudio);
+// 결과창
+const showNative = () => { result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };
+$('#result-native').addEventListener('click', showNative);
+$('#result-text').addEventListener('click', showNative);
+$('#result-close').addEventListener('click', () => { result.hidden = true; resultDismissedFor = lastCompletion; post('continue'); });
+document.addEventListener('keydown', e => {
+  if (!result.hidden && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#result-close').click(); }
+  if (e.key === 'Escape') parent.postMessage({ type: 'hv-side-scroll-test:close' }, '*');
+});
+// 키 입력은 핸버스 페이지로 넘긴다(JPX·jpx-plus 단축키)
+for (const kind of ['keydown', 'keypress', 'keyup']) addEventListener(kind, e => {
+  if (e.defaultPrevented || e.key === 'Escape' || e.isComposing) return;
+  const t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  post('key', { kind, key: e.key, code: e.code, keyCode: e.keyCode, which: e.which, charCode: e.charCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat });
+});
+
+addEventListener('message', event => {
+  if (event.source !== parent || !event.data || typeof event.data !== 'object') return;
+  const { type } = event.data;
+  if (type === 'hv-side-scroll:asset' && typeof event.data.key === 'string') {
+    const src = String(event.data.src || ''); assets.set(event.data.key, src);
+    if (src && !predecoded.has(event.data.key)) { const im = new Image(); im.src = src; im.decode?.().catch(() => {}); predecoded.set(event.data.key, im); }
+  }
+  if (type === 'hv-side-scroll:state') applyState(event.data);
+  if (type === 'hv-side-scroll:sfx') playSfx(String(event.data.name), event.data);
+  if (type === 'hv-side-scroll:jpx-press') { restart($('#jpx-main'), 'pressed', 220); unlockAudio(); }
+  if (type === 'hv-side-scroll:gesture') unlockAudio();
+  if (type === 'hv-side-scroll:events' && Array.isArray(event.data.events)) event.data.events.forEach(onEvent);
+});
+fit();
+post('ready');

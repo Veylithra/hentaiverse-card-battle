@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>헨버스 카드배틀</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="room" id="room" aria-hidden="true"><div class="room-art" id="room-art"></div><div class="room-tint"></div></div>
+  <main id="app" class="app">
+    <div class="table" aria-hidden="true"><i class="table-ring"></i><i class="table-rune"></i></div>
+
+    <!-- 왼쪽 위: 프로필 -->
+    <section class="profile" id="profile">
+      <div class="avatar"><div class="avatar-img" id="avatar"></div></div>
+      <div class="pbody">
+        <div class="pname"><b id="hero-name">—</b><span id="hero-level">Lv.—</span><em id="battle-type"></em></div>
+        <div class="vbar hp" id="v-hp"><i>♥</i><span><u></u></span><b>—</b></div>
+        <div class="vbar mp" id="v-mp"><i>◆</i><span><u></u></span><b>—</b></div>
+        <div class="vbar sp" id="v-sp"><i>✦</i><span><u></u></span><b>—</b></div>
+      </div>
+    </section>
+    <div class="buffs" id="buffs"></div>
+
+    <!-- 행동 로그 -->
+    <section class="log panel" id="log-panel">
+      <h3><i>✧</i>행동 로그</h3>
+      <ol id="log"></ol>
+    </section>
+    <div class="quick" id="quickbar"></div>
+
+    <!-- 가운데 위: 라운드 · 스태미나 · 인카운터 -->
+    <div class="status">
+      <div class="pill round"><b id="round-roman">ROUND</b><i></i><span id="round-num">—</span></div>
+      <div class="pill" title="스태미나"><i class="ic">⚡</i><span id="stamina">—</span></div>
+      <div class="pill" id="encounter" title="랜덤 인카운터"><i class="ic">⌛</i><span id="encounter-time">—</span></div>
+    </div>
+
+    <!-- 오른쪽 위: 아이콘 -->
+    <div class="icons">
+      <button class="ib" id="deco-button" type="button" title="꾸미기(스타일·직업·맵)" aria-label="꾸미기">☰</button>
+      <button class="ib" id="bgm-toggle" type="button" title="배경음악 켜기/끄기" aria-label="배경음악 켜기/끄기">♫</button>
+      <button class="ib" id="sound-toggle" type="button" title="효과음 켜기/끄기" aria-label="효과음 켜기/끄기">🔊</button>
+      <button class="ib" id="refresh-button" type="button" title="새로고침 (전체 재시작)" aria-label="새로고침">⟳</button>
+      <button class="ib" id="settings-button" type="button" title="설정" aria-label="설정">⚙</button>
+      <button class="ib x" id="close-button" type="button" title="이번 페이지에서 닫기 (Esc)" aria-label="닫기">✕</button>
+    </div>
+
+    <!-- 적 카드 -->
+    <section class="foes" id="foes" aria-label="몬스터"></section>
+    <div class="feed" id="feed"><span class="lr">❦</span><b id="feed-text">전투를 기다리는 중</b><span class="lr r">❦</span></div>
+
+    <!-- 내 카드 -->
+    <section class="me">
+      <div class="card hero-card" id="hero-card">
+        <div class="frame">
+          <div class="num" id="hero-title">THE KNIGHT</div>
+          <div class="art"><img id="hero-art" alt=""></div>
+          <div class="name" id="hero-card-name">—</div>
+          <div class="cbar"><u id="hero-hp"></u></div>
+        </div>
+        <div class="fxl" id="hero-fx"></div>
+      </div>
+      <div class="stats">
+        <div class="stat hp"><i>♥</i><span>HP</span><b id="s-hp">—</b></div>
+        <div class="stat mp"><i>◆</i><span>MP</span><b id="s-mp">—</b></div>
+        <div class="stat sp"><i>✦</i><span>SP</span><b id="s-sp">—</b></div>
+      </div>
+    </section>
+
+    <!-- 덱 · 버림 -->
+    <div class="piles">
+      <div class="pile deck"><div class="pile-cards"><i></i><i></i><i></i></div><b>덱 <em id="deck-n">0</em></b></div>
+      <div class="pile grave"><div class="pile-cards"><i></i></div><b>버림 <em id="grave-n">0</em></b></div>
+    </div>
+
+    <!-- 행동 버튼(횡스크롤과 같은 연결) -->
+    <section class="acts" id="actions">
+      <button class="act a-spirit" data-cmd="spirit" type="button"><i>✺</i><span>스피릿</span></button>
+      <button class="act a-defend" data-cmd="defend" type="button"><i>⛨</i><span>방어</span></button>
+      <button class="act a-skill" data-cmd="skill" type="button"><i>✦</i><span>스킬</span></button>
+      <button class="act a-focus" data-cmd="focus" type="button"><i>◎</i><span>집중</span></button>
+      <button class="act a-items" data-cmd="items" type="button"><i>⚗</i><span>아이템</span></button>
+      <button class="act a-attack" data-cmd="attack" type="button"><i>⚔</i><span>공격</span></button>
+      <button class="jpx" id="jpx-main" type="button" title="JPX 수동/자동 전환" hidden><i>☝</i><b id="jpx-mode">JPX</b><small id="jpx-delay">—</small></button>
+      <button class="jpx-panel" id="jpx-panel" type="button" title="JPX 창 열기/닫기" hidden>JPX 창</button>
+    </section>
+
+    <!-- 꾸미기 -->
+    <section class="sheet" id="deco" hidden>
+      <h3>꾸미기</h3>
+      <label>캐릭터 스타일 <select id="hero-style"></select></label>
+      <label>직업 <select id="hero-char"></select></label>
+      <label>테이블(맵)
+        <div class="seg" id="map-opts"><button type="button" data-map="auto">랜덤</button><button type="button" data-map="ruins">신전</button><button type="button" data-map="cave">던전</button><button type="button" data-map="forest">숲길</button></div>
+      </label>
+    </section>
+    <!-- 설정 -->
+    <section class="sheet" id="settings-panel" hidden>
+      <h3>설정</h3>
+      <label>배경음악 <b id="bgm-text">50%</b><input type="range" id="bgm-vol" min="0" max="100" step="5" value="50"></label>
+      <label>효과음 <select id="sound-pack"></select></label>
+      <label class="row"><input type="checkbox" id="hit-voice" checked> 피격음(모브·서브컬처)</label>
+      <div class="row2"><button type="button" id="settings-refresh">⟳ 새로고침</button><button type="button" id="settings-close">닫기</button></div>
+    </section>
+
+    <div class="banner" id="banner"></div>
+    <button class="sound-hint" id="sound-hint" type="button" hidden>🔈 화면을 한 번 누르면 소리가 켜져요</button>
+
+    <div class="result" id="result" hidden>
+      <div class="result-card">
+        <h2 id="result-title">전투 결과</h2>
+        <p id="result-text" title="눌러서 핸버스 원래 결과창 보기"></p>
+        <div class="result-actions">
+          <button type="button" id="result-native" class="sub">원래 결과창</button>
+          <button type="button" id="result-close">확인</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>

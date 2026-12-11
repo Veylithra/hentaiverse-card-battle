@@ -1,0 +1,111 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const read = p => fs.readFileSync(path.join(root, p), 'utf8');
+// HVS_LANG=ko|en|ja|zh-CN|zh-TW 로 언어별 독립 설치 스크립트를 빌드한다.
+const LANG = process.env.HVS_LANG || 'ko';  // 카드배틀은 우선 한국어만
+const EN_I18N = null;
+const LOCALE_I18N = null;
+if (!['ko', 'en', 'ja', 'zh-CN', 'zh-TW'].includes(LANG)) throw new Error(`Unsupported HVS_LANG: ${LANG}`);
+function tr(text, list, strict = true) {
+  for (const [from, to] of list || []) {
+    if (!text.includes(from)) {
+      if (strict) throw new Error(`i18n: 원문을 못 찾음 → ${from.slice(0, 80)}`);
+      console.warn(`i18n: locale string not found → ${from.slice(0, 80)}`);
+      continue;
+    }
+    text = text.split(from).join(to);
+  }
+  return text;
+}
+const readSrc = p => {
+  let text = read(p);
+  if (EN_I18N) text = tr(text, EN_I18N[p]);
+  if (LOCALE_I18N) text = tr(text, LOCALE_I18N[p], false);
+  return text;
+};
+const mime = p => p.endsWith('.gif') ? 'image/gif' : p.endsWith('.png') ? 'image/png' : p.endsWith('.webp') ? 'image/webp' : 'image/svg+xml';
+const data = p => `data:${mime(p)};base64,${fs.readFileSync(path.join(root,p)).toString('base64')}`;
+// ComfyUI로 만든 일반 몬스터 스프라이트(분류별)가 있으면 기존 초상 대신 쓴다
+const ordinary = JSON.parse(read('assets/monsters/ordinary.json'));
+// 오른쪽 몬스터 목록용: 원래 핸버스 그래픽 초상(일반 13 + 네임드 33)
+const cardArt = { normal: { ...ordinary }, elite: JSON.parse(read('assets/monsters/elite.json')) };
+// 일반 13종 몬스터 카드: 새 그림의 눈 부분 아이콘
+for (const key of Object.keys(cardArt.normal)) {
+  const icon = `assets/generated/general-icons/${key}.webp`;
+  if (fs.existsSync(path.join(root, icon))) cardArt.normal[key] = data(icon);
+}
+for (const key of Object.keys(ordinary)) {
+  const file = `assets/generated/monster-${key}.webp`;
+  if (fs.existsSync(path.join(root, file))) ordinary[key] = data(file);
+}
+let html = readSrc('src/ui/index.html');
+const css = read('src/ui/style.css').replaceAll('__HVS_STAGE_BG__', data('assets/generated/stage-cave.webp'));
+// ComfyUI로 만든 이펙트 이미지(검은 배경 → 화면에서 screen 합성)를 UI 스크립트에 넣는다
+const fx = {};
+for (const name of ['explosion','hitspark','slash','fireball','magiccircle','dust']) {
+  const file = `assets/generated/fx-${name}.webp`;
+  if (fs.existsSync(path.join(root, file))) fx[name] = data(file);
+}
+// 효과음 묶음: assets/sounds/<묶음>/<소리이름>.wav|mp3|ogg|m4a + pack.json(이름·음량). 파일만 바꿔 넣고 빌드하면 교체된다.
+const audioMime = p => p.endsWith('.mp3') ? 'audio/mpeg' : p.endsWith('.ogg') ? 'audio/ogg' : p.endsWith('.m4a') ? 'audio/mp4' : 'audio/wav';
+const sounds = {};
+const soundRoot = path.join(root, 'assets/sounds');
+if (fs.existsSync(soundRoot)) for (const pack of fs.readdirSync(soundRoot).sort()) {
+  const dir = path.join(soundRoot, pack);
+  if (!fs.statSync(dir).isDirectory()) continue;
+  const meta = fs.existsSync(path.join(dir, 'pack.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'pack.json'), 'utf8')) : {};
+  const files = {};
+  for (const f of fs.readdirSync(dir).sort()) {
+    const m = /^(.+)\.(wav|mp3|ogg|m4a)$/i.exec(f);
+    if (m) files[m[1]] = `data:${audioMime(f.toLowerCase())};base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}`;
+  }
+  if (Object.keys(files).length) sounds[pack] = { label: meta.label || pack, volume: meta.volume || {}, files };
+}
+// 맵(배경)과 맵별 BGM: assets/stages/<맵>.webp, assets/bgm/<맵>.opus (동굴 배경은 CSS 기본값)
+const stages = {}, bgm = {};
+for (const m of ['cave','forest','ruins']) {
+  const img = `assets/stages/${m}.webp`, mus = `assets/bgm/${m}.opus`;
+  if (fs.existsSync(path.join(root, img))) stages[m] = data(img);
+  if (fs.existsSync(path.join(root, mus))) bgm[m] = `data:audio/ogg;base64,${fs.readFileSync(path.join(root, mus)).toString('base64')}`;
+}
+const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => read('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds));
+const portrait = data('assets/placeholders/monster-portrait-pixel-tall.svg');
+const silhouette = data('assets/placeholders/monster-shadow-walk-2f.svg');
+html = html.replace('<link rel="stylesheet" href="style.css">', `<style>\n${css}\n</style>`)
+  .replaceAll('../assets/placeholders/monster-portrait-pixel-tall.svg', portrait)
+  .replaceAll('../assets/placeholders/monster-shadow-walk-2f.svg', silhouette)
+  .replace('<script src="app.js" defer></script>', `<script>\n${js}\n</script>`)
+  .replace('</body>', `<script>document.addEventListener('keydown',event=>{if(event.key==='Escape')parent.postMessage({type:'hv-side-scroll-test:close'},'*')});</script>\n</body>`);
+// 캐릭터 그림은 직업별 파일로 나눠 dist/packs/hero/<스타일>/<직업>.json 에 쓴다(스크립트는 필요한 것만 받아 씀)
+const crypto = require('node:crypto');
+const heroIndex = {};
+for (const st of ['mob','hanrorong','subculture']) {
+  const pack = JSON.parse(read(`assets/characters/packs/${st}.json`));
+  heroIndex[st] = {};
+  for (const [job, frames] of Object.entries(pack)) {
+    const body = JSON.stringify(frames);
+    heroIndex[st][job] = { n: frames.length, h: crypto.createHash('sha1').update(body).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(body) / 1024) };
+  }
+}
+const source = readSrc('src/HentaiVerse-Card-Battle.user.js');
+let built = source
+  .replace('__HVS_UI_DOCUMENT__', JSON.stringify(html))
+  .replace('__HVS_HERO_INDEX__', JSON.stringify(heroIndex))
+  .replace('__HVS_HERO_SIZE__', JSON.stringify(JSON.parse(read('assets/characters/packs/subculture-sizes.json'))))
+  .replace('__HVS_MONSTER_PORTRAITS__', JSON.stringify({ordinary,elite:{}}))
+  .replace('__HVS_NAMED__', JSON.stringify((() => {
+    const meta = JSON.parse(read('assets/generated/named-meta.json')), art = {}, icon = {};
+    for (const k of Object.keys(meta)) { art[k] = data(`assets/generated/named/${k}.webp`); icon[k] = data(`assets/generated/named-icons/${k}.webp`); }
+    const gmeta = fs.existsSync(path.join(root, 'assets/generated/general-meta.json')) ? JSON.parse(read('assets/generated/general-meta.json')) : {};
+    return { art, icon, meta, gmeta };
+  })()))
+  .replace('__HVS_CARD_ART__', JSON.stringify(cardArt))
+  .replace('__HVS_SYSTEM_MONSTER_PORTRAITS__', JSON.stringify(JSON.parse(read('assets/monsters/system-map.json'))));
+if (built.includes('__HVS_')) throw new Error('Unresolved build placeholder');
+fs.mkdirSync(path.join(root,'dist'),{recursive:true});
+if (EN_I18N) built = tr(built, EN_I18N.final);
+if (LOCALE_I18N) built = tr(built, LOCALE_I18N.final, false);
+const suffix = { ko: '', en: '.en', ja: '.ja', 'zh-CN': '.zh-CN', 'zh-TW': '.zh-TW' }[LANG];
+fs.writeFileSync(path.join(root,'dist',`HentaiVerse-Card-Battle${suffix}.user.js`), built);
+console.log(`Built standalone userscript (${Buffer.byteLength(built)} bytes, ${Object.keys(JSON.parse(read('assets/monsters/ordinary.json'))).length} normal and ${Object.keys(JSON.parse(read('assets/monsters/elite.json'))).length} elite portraits).`);
