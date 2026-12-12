@@ -99,7 +99,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .foe.dead{filter:grayscale(1) brightness(.5);transform:rotate(-5deg) translateY(10px);cursor:default}
 .foe.dead .gem{background:radial-gradient(circle at 35% 30%,#bbb,#666 60%,#333)}
 .foe.hit{animation:foeHit .32s ease-out}
-.foe.hit .frame::before{content:"";position:absolute;inset:0;z-index:5;background:rgba(255,255,255,.55);animation:flash .25s ease-out forwards}
 @keyframes foeIn{from{opacity:0;transform:translateY(-30px) rotateY(90deg)}}
 @keyframes foeHit{20%{transform:translate(6px,-3px) rotate(2deg)}45%{transform:translate(-5px,2px) rotate(-2deg)}70%{transform:translate(3px,0)}}
 @keyframes flash{to{opacity:0}}
@@ -124,7 +123,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hero-card .cbar u{background:linear-gradient(90deg,#2fae6e,#8ff0b4)}
 .hero-card.lunge{animation:lunge .32s ease-out}
 .hero-card.hurt{animation:hurt .35s ease-out}
-.hero-card.hurt .frame::before{content:"";position:absolute;inset:0;z-index:5;background:rgba(255,40,60,.45);animation:flash .3s ease-out forwards}
 @keyframes lunge{40%{transform:translateY(-26px) scale(1.04)}}
 @keyframes hurt{25%{transform:translateX(-8px) rotate(-2deg)}55%{transform:translateX(6px) rotate(1deg)}}
 .stats{display:grid;gap:9px;margin-bottom:18px;width:214px}
@@ -261,26 +259,18 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes ring{0%{opacity:.95;transform:translate(-50%,-50%) scale(.2)}100%{opacity:0;transform:translate(-50%,-50%) scale(1);border-width:1px}}
 .circle{border-radius:50%;border:2px solid var(--c);box-shadow:0 0 22px var(--c),inset 0 0 22px var(--c);background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--c) 45%,transparent) 0 4deg,transparent 4deg 22deg);animation:circle .9s ease-out forwards}
 @keyframes circle{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(0)}25%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.1) rotate(120deg)}}
-#flash{position:absolute;inset:-40px;z-index:26;pointer-events:none;opacity:0}
-#flash.on{animation:flashOn .16s ease-out forwards}
-@keyframes flashOn{0%{opacity:1}100%{opacity:0}}
-#vignette{position:absolute;inset:-40px;z-index:24;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 40px rgba(230,20,40,.75)}
-#vignette.on{animation:vig .6s ease-out}
-@keyframes vig{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
 .app.shake{animation:shake .28s linear}
 @keyframes shake{0%,100%{translate:0 0}15%{translate:var(--sk) calc(var(--sk) * -.6)}30%{translate:calc(var(--sk) * -.9) calc(var(--sk) * .5)}50%{translate:calc(var(--sk) * .6) calc(var(--sk) * .4)}70%{translate:calc(var(--sk) * -.4) calc(var(--sk) * -.3)}85%{translate:calc(var(--sk) * .2) 0}}
 /* 카드 반응 */
-.foe.freeze{filter:brightness(2.2) saturate(.2);transform:scale(1.06) translate(var(--kx),-4px);transition:none}
+.foe.freeze{filter:none;transform:scale(1.06) translate(var(--kx),-4px);transition:none}
 .foe.hit{animation:foeHit .42s cubic-bezier(.2,.8,.3,1)}
 .foe.hitc{animation:foeHitC .48s cubic-bezier(.2,.8,.3,1)}
 @keyframes foeHit{0%{transform:scale(1.06) translate(var(--kx),-14px) rotate(var(--kr))}35%{transform:scale(.97) translate(calc(var(--kx) * -.4),4px) rotate(calc(var(--kr) * -.5))}70%{transform:translate(calc(var(--kx) * .15),-1px)}}
 @keyframes foeHitC{0%{transform:scale(1.14) translate(var(--kx),-26px) rotate(var(--kr))}30%{transform:scale(.94) translate(calc(var(--kx) * -.5),6px) rotate(calc(var(--kr) * -.6))}65%{transform:scale(1.02) translate(calc(var(--kx) * .2),-2px)}}
 .foe.target.hit,.foe.target.hitc{box-shadow:0 0 0 3px #b9a2ff,0 0 26px rgba(170,140,255,.8),0 14px 28px rgba(0,0,0,.6)}
-.foe.hit .frame::before,.foe.hitc .frame::before{content:"";position:absolute;inset:0;z-index:5;background:rgba(255,255,255,.6);mix-blend-mode:overlay;animation:flash .3s ease-out forwards}
 .foe.strike{animation:strike .38s cubic-bezier(.3,.7,.3,1)}
 @keyframes strike{0%{transform:none}25%{transform:translateY(-10px) scale(1.04)}50%{transform:translate(var(--lx),var(--ly)) scale(1.1) rotate(-3deg)}100%{transform:none}}
 .foe.shatter{animation:shatter .7s ease-out}
-@keyframes shatter{0%{transform:scale(1.12);filter:brightness(3)}30%{transform:scale(.92) rotate(-7deg) translateY(14px);filter:brightness(1.4) grayscale(.5)}100%{transform:rotate(-5deg) translateY(10px);filter:grayscale(1) brightness(.5)}}
 .foe.dead .frame::before{content:"";position:absolute;inset:0;z-index:5;background:linear-gradient(118deg,transparent 46%,rgba(255,255,255,.5) 47%,rgba(0,0,0,.6) 48%,transparent 49%),linear-gradient(64deg,transparent 58%,rgba(255,255,255,.4) 59%,rgba(0,0,0,.5) 60%,transparent 61%)}
 .hero-card.lunge{animation:lunge .34s cubic-bezier(.3,.7,.3,1)}
 @keyframes lunge{0%{transform:none}20%{transform:translateY(8px) scale(.97)}55%{transform:translate(var(--lx,0),var(--ly,-26px)) scale(1.06) rotate(1deg)}100%{transform:none}}
@@ -305,7 +295,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* ── 컷인 ── */
 .cutin{left:0;top:0;width:100%;height:100%;z-index:28;pointer-events:none;overflow:hidden}
-.cutin::before{content:"";position:absolute;inset:0;background:rgba(8,4,18,.45);animation:ciDim 1s ease-out forwards}
 @keyframes ciDim{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
 .ci-band{position:absolute;left:-10%;width:120%;top:calc(50% - 130px);height:260px;transform:rotate(-7deg);overflow:hidden;
   background:linear-gradient(90deg,rgba(20,10,40,.96),color-mix(in srgb,var(--c2) 55%,#1a0f2e) 55%,rgba(20,10,40,.96));
@@ -358,7 +347,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cutin.warn .ci-word{color:#fff;-webkit-text-stroke-color:#c0001e;letter-spacing:.08em;right:12%;animation:ciWarn 1.3s ease-out forwards}
 @keyframes ciWarn{0%{opacity:0;scale:2}10%{opacity:1;scale:1}20%,40%,60%{opacity:1}30%,50%{opacity:.35}85%{opacity:1}100%{opacity:0}}
 .cutin.warn .ci-name{animation-duration:1.3s;color:#ffe2a0}
-.cutin.warn::before{animation-duration:1.3s;background:rgba(40,0,8,.5)}
 .ci-tape{position:absolute;left:0;right:0;height:22px;top:6px;background:repeating-linear-gradient(-45deg,#ffd000 0 18px,#111 18px 36px);opacity:.9;box-shadow:0 238px 0 0 transparent}
 .ci-tape::after{content:"";position:absolute;left:0;right:0;height:22px;top:204px;background:inherit}
 .pv .ci-tape::after,.ml .ci-tape::after{top:164px}
@@ -377,7 +365,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* 내 카드: 직업 일러스트 */
 .hero-card.own .art img{left:0;top:0;width:100%;height:100%;transform:none;object-fit:cover;object-position:50% 15%;filter:none}
-.hero-card.own.wounded .art img{animation:woundPulse 1.2s ease-in-out infinite}
+.hero-card.own.wounded .art img{filter:sepia(.25) saturate(1.2)}
 @keyframes woundPulse{50%{filter:sepia(.5) saturate(2.4) hue-rotate(-30deg) brightness(.85)}}
 .hero-card.wounded{box-shadow:0 0 0 2px #ff3b4e,0 0 24px rgba(255,40,60,.6),0 12px 26px rgba(0,0,0,.6)}
 .avatar-img.own{background-size:cover;background-position:50% 15%}
@@ -464,3 +452,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* 언어별: 일본어 행동 버튼 글자가 길어 줄바꿈되지 않게 */
 html[lang="ja"] .act span{white-space:nowrap;letter-spacing:-.05em;font-size:.84em}
+
+/* 0.8.3 눈부심 방지: 화면·카드가 하얗게(또는 붉게) 번쩍이거나 깜빡이는 효과를 모두 끈다 */
+.foe.freeze{filter:none}
+@keyframes shatter{0%{transform:scale(1.08)}30%{transform:scale(.92) rotate(-7deg) translateY(14px);filter:grayscale(.5)}100%{transform:rotate(-5deg) translateY(10px);filter:grayscale(1) brightness(.5)}}
+
+/* Permanently block legacy full-screen effects at every effect quality. */
+#flash,#vignette,.cutin::before{display:none!important}

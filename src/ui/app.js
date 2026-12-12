@@ -446,7 +446,6 @@ function applyState(state) {
 
 // ── 타격감: 이펙트 그림(검정 배경을 screen 합성) · 파편 · 화면 흔들림 · 히트스톱 · 플래시 ──
 const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; app.append(fxLayer);
-const flashEl = document.createElement('div'); flashEl.id = 'flash'; app.append(flashEl);
 // 연출 강화 모듈(fxplus.js): 강도는 설정의 '연출'(낮음·보통·높음)
 FXP.init({ root: app, local: el => centerOf(el), stage: $('#room-art'), ambientHost: $('#room'), decalAfter: app.querySelector('.table'), zoomEls: () => [foesEl] });
 FXP.setLevel((() => { try { const v = localStorage.getItem('hvcb-fx'); if (v !== null) return +v; } catch {} return matchMedia('(pointer: coarse)').matches ? 1 : 2; })());
@@ -482,14 +481,8 @@ function ring(at, size, color, dur = 420) {
   r.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--c:${color};animation-duration:${dur}ms`;
   fxLayer.append(r); setTimeout(() => r.remove(), dur + 40);
 }
-function shake(power = 1) {
-  if (lowFx()) return;
-  app.style.setProperty('--sk', `${Math.min(14, 5 * power)}px`);
-  restart(app, 'shake', 300);
-}
-function flash(color = 'rgba(255,255,255,.55)', dur = 160) {
-  flashEl.style.background = color; flashEl.style.animationDuration = `${dur}ms`; restart(flashEl, 'on', dur + 20);
-}
+function shake() { /* No full-screen shake during combat. */ }
+
 // 히트스톱: 맞은 카드를 잠깐 멈춘 뒤 튕겨 나가게
 function hitstop(el, ms, crit) {
   el.classList.remove('hit', 'hitc'); void el.offsetWidth;
@@ -513,7 +506,7 @@ function hitFx(el, event) {
   if (crit) {
     cutIn('crit', elem);
     sprite('crit', at, big * 1.5, { dur: 700, cls: 'boom' });
-    flash('rgba(255,236,170,.45)', 180); shake(2.2);
+    shake(2.2);
   } else shake(event.amount > 5000 ? 1.2 : .6);
 }
 function killFx(el, last = false) {
@@ -535,7 +528,7 @@ function hurtFx(att, amount, crit) {
     restart(hc, 'hurt', 380); heroPose('hit', 380);
     sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
     sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
-    restart($('#vignette'), 'on', 620); shake(crit ? 2 : 1);
+    shake(crit ? 2 : 1);   // 0.8.3: 맞을 때 화면 전체가 붉게 번쩍이던 것 제거
   }, att ? 150 : 0);
 }
 function castFx(element) {
@@ -660,7 +653,7 @@ function showReward(r) {
   const el = rewardCard(r); el.classList.add('in');
   tray.prepend(el);
   while (tray.children.length > 6) tray.lastChild.remove();
-  if (/peerless|legendary/.test(r.tier)) { showBanner(TIER_LABEL[r.tier] + '!'); flash('rgba(255,220,140,.35)', 220); }
+  if (/peerless|legendary/.test(r.tier)) { showBanner(TIER_LABEL[r.tier] + '!'); }
 }
 function renderLootInResult() {
   const box = $('#result-loot'); if (!box) return;
