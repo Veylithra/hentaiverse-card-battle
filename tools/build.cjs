@@ -44,7 +44,7 @@ for (const key of Object.keys(ordinary)) {
   if (fs.existsSync(path.join(root, file))) ordinary[key] = data(file);
 }
 let html = readSrc('src/ui/index.html');
-const css = read('src/ui/style.css').replaceAll('__HVS_STAGE_BG__', data('assets/generated/stage-cave.webp'));
+const css = (read('src/ui/style.css') + '\n' + read('src/ui/fxplus.css')).replaceAll('__HVS_STAGE_BG__', data('assets/generated/stage-cave.webp'));
 // ComfyUI로 만든 이펙트 이미지(검은 배경 → 화면에서 screen 합성)를 UI 스크립트에 넣는다
 const fx = {};
 for (const name of ['explosion','hitspark','slash','fireball','magiccircle','dust']) {
@@ -97,7 +97,7 @@ fs.mkdirSync(path.join(root, 'dist/packs'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/packs/cardfx.json'), cardPackBody);
 // 카드배틀 전용 그림이 있는 몬스터는 옛 그림을 빼고 표시만 남긴다('x')
 const ownN = k => cardPack[`n-${k}`], ownO = k => cardPack[`o-${k}`];
-const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => readSrc('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
+const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => readSrc('src/ui/audio.js')).replace('/*@FXPLUS@*/', () => read('src/ui/fxplus.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
 const portrait = data('assets/placeholders/monster-portrait-pixel-tall.svg');
 const silhouette = data('assets/placeholders/monster-shadow-walk-2f.svg');
 html = html.replace('<link rel="stylesheet" href="style.css">', `<style>\n${css}\n</style>`)

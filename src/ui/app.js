@@ -14,6 +14,7 @@ let CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
 const realSrc = v => (typeof v === 'string' && v.length > 8 ? v : '');   // 'x'는 '카드배틀 전용 그림으로 대체'라는 표시
 const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
 const restart = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+/*@FXPLUS@*/
 const fmt = v => Number(String(v || 0).replace(/,/g, '')).toLocaleString('ko-KR');
 const post = (type, extra = {}) => parent.postMessage({ type: `hv-side-scroll:${type}`, ...extra }, '*');
 const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'];
@@ -87,7 +88,8 @@ function drawCard(el) {
     ], { duration: 720, delay, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'backwards' });
     setTimeout(() => { if (soundEnabled) playBuf('swing', .22); restart(foesEl.closest('.app').querySelector('.deck'), 'give', 260); }, delay);
     setTimeout(() => { if (soundEnabled) playBuf('gem', .18); }, delay + 560);
-    a.onfinish = a.oncancel = () => el.classList.remove('flying');
+    a.onfinish = () => { el.classList.remove('flying'); FXP.bounce(el.querySelector('.frame') || el); };
+    a.oncancel = () => el.classList.remove('flying');
   });
   return delay + 720;
 }
@@ -156,9 +158,10 @@ function renderFoes(list) {
     const hp = Number.isFinite(m.hp) ? Math.max(0, Math.min(100, m.hp)) : (isDead(m) ? 0 : 100);
     el.querySelector('.cbar').style.setProperty('--r', `${hp}%`);
     el.classList.toggle('named', isNamed(m)); el.classList.toggle('own', Boolean(m.ownArt));
+    FXP.aura(el, isNamed(m) && !isDead(m));
     const wasDead = el.classList.contains('dead');
     el.classList.toggle('dead', isDead(m));
-    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); killFx(el); toGrave(el); }
+    if (isDead(m) && !wasDead && el._seen) { log('☠', `<b>${esc(m.name)}</b> 처치`, 'gold'); playSfx('kill'); killFx(el, items.every(isDead)); toGrave(el); }
     el._seen = true;
   });
   // 타깃이 쓰러졌으면 가장 앞의 살아 있는 카드로
@@ -218,7 +221,10 @@ function setHero(p) {
     setText(bar.querySelector('b'), text);
     setText($(`#s-${k}`), String(text).split('/')[0].trim());
   }
-  const hr = p.hp?.ratio; $('#hero-hp').style.width = `${Number.isFinite(hr) ? Math.max(0, Math.min(1, hr)) * 100 : 100}%`;
+  const hr = p.hp?.ratio;
+  if (Number.isFinite(hr)) { FXP.ghost($('#v-hp span'), hr); FXP.ghost($('#hero-hp').parentElement, hr); }
+  FXP.crisis(Number.isFinite(hr) && hr > 0 && hr <= .3);
+  $('#hero-hp').style.width = `${Number.isFinite(hr) ? Math.max(0, Math.min(1, hr)) * 100 : 100}%`;
   $('#hero-hp').parentElement.style.setProperty('--r', '100%');
 }
 
@@ -233,7 +239,7 @@ function renderBuffs(list) {
   const perRow = Math.max(1, Math.floor((box.clientWidth + gap) / (size + gap))), cap = perRow * maxRows;
   const shown = list.length > cap ? list.slice(0, cap - 1) : list;
   const items = shown.map(b => {
-    const el = document.createElement('div'); el.className = 'buff'; el.title = `${b.name || ''}${b.turns ? ` (${b.turns})` : ''}`;
+    const el = document.createElement('div'); el.className = `buff${String(b.turns).trim() === '1' ? ' fxp-exp' : ''}`; el.title = `${b.name || ''}${b.turns ? ` (${b.turns})` : ''}`;
     const img = document.createElement('img'); img.src = b.src; img.alt = ''; img.referrerPolicy = 'no-referrer';
     const t = document.createElement('span'); t.textContent = b.turns || '';
     el.append(img, t); return el;
@@ -355,7 +361,7 @@ function applyMap(id, setting) {
   const own = realSrc(HALLS[id]), hall = own || realSrc(CARDFX.hall);
   if (hall) { ra.style.backgroundImage = `url("${hall}")`; ra.classList.add('hall'); ra.dataset.map = own ? '' : id; ra.classList.toggle('own', Boolean(own)); app.classList.toggle('ownbg', Boolean(own)); }
   else ra.style.backgroundImage = STAGES[id] ? `url("${STAGES[id]}")` : '';
-  app.dataset.map = id;
+  app.dataset.map = id; FXP.setEnv(id);
   playBgm();
 }
 
@@ -417,8 +423,10 @@ function applyState(state) {
   if (round && round !== lastRound) {
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
-    lastRound = round; combo = 0; roundLoot = []; $('#loot')?.replaceChildren();
+    lastRound = round; combo = 0; roundLoot = []; FXP.clearDecals(); $('#loot')?.replaceChildren();
     for (const el of cards.values()) el.remove(); cards.clear(); sigFoes = '';
+    // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
+    fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
   }
   renderFoes(state.monsters || []);
   // 결과창
@@ -439,6 +447,9 @@ function applyState(state) {
 // ── 타격감: 이펙트 그림(검정 배경을 screen 합성) · 파편 · 화면 흔들림 · 히트스톱 · 플래시 ──
 const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; app.append(fxLayer);
 const flashEl = document.createElement('div'); flashEl.id = 'flash'; app.append(flashEl);
+// 연출 강화 모듈(fxplus.js): 강도는 설정의 '연출'(낮음·보통·높음)
+FXP.init({ root: app, local: el => centerOf(el), stage: $('#room-art'), ambientHost: $('#room'), decalAfter: app.querySelector('.table'), zoomEls: () => [foesEl] });
+FXP.setLevel((() => { try { const v = localStorage.getItem('hvcb-fx'); if (v !== null) return +v; } catch {} return matchMedia('(pointer: coarse)').matches ? 1 : 2; })());
 const ELEM_COLOR = { phys:['#fff6d8','#ffd36a'], fire:['#fff1a8','#ff6a2a'], cold:['#e9fbff','#6fd3ff'], elec:['#f6eaff','#a77bff'], wind:['#eaffef','#4fe38f'], holy:['#fffbe6','#ffd45a'], dark:['#f0d9ff','#8a3cff'], heal:['#eafff2','#4fe38f'], blood:['#ffd9d9','#ff3b4e'] };
 const ELEM_FX = { phys:'slash', fire:'fire', cold:'cold', elec:'elec', wind:'wind', holy:'holy', dark:'dark' };
 const lowFx = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -455,6 +466,8 @@ function sprite(name, at, size, { rot = 0, dur = 520, cls = '', hue = 0 } = {}) 
 }
 function sparks(at, n, colors, { speed = 160, size = 7, life = 520, gravity = 0, shard = false } = {}) {
   if (lowFx()) n = Math.ceil(n / 3);
+  // 한꺼번에 너무 많으면(광역·연타) 새 불꽃을 줄인다: 휴대폰에서 DOM 조각이 쌓여 느려지지 않게
+  const busy = fxLayer.childElementCount; if (busy > 160) return; if (busy > 90) n = Math.ceil(n / 2);
   for (let i = 0; i < n; i++) {
     const p = document.createElement('i'); p.className = shard ? 'shard' : 'spark';
     const a = Math.random() * Math.PI * 2, v = speed * (.45 + Math.random() * .75);
@@ -489,6 +502,8 @@ function hitFx(el, event) {
   const c = centerOf(el), elem = ELEM_FX[event.element] ? event.element : 'phys', col = ELEM_COLOR[elem];
   const crit = Boolean(event.critical), big = c.w * 1.55;
   hitstop(el, crit ? 90 : 45, crit);
+  el._elem = elem;
+  FXP.hit({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem, crit, amount: event.amount });
   const at = { x: c.x, y: c.y - c.h * .06 };
   if (elem === 'phys') sprite(Math.random() < .5 || !CARDFX.cross ? 'slash' : 'cross', at, big, { rot: (Math.random() * 40 - 20) | 0, dur: 380, cls: 'cut' });
   else sprite(ELEM_FX[elem], at, big * 1.05, { rot: (Math.random() * 30 - 15) | 0, dur: 560 });
@@ -501,8 +516,9 @@ function hitFx(el, event) {
     flash('rgba(255,236,170,.45)', 180); shake(2.2);
   } else shake(event.amount > 5000 ? 1.2 : .6);
 }
-function killFx(el) {
+function killFx(el, last = false) {
   const c = centerOf(el);
+  FXP.kill({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem: el._elem || 'phys', last });
   sprite('shatter', c, c.w * 2.1, { dur: 800, cls: 'boom' });
   sparks(c, 18, ['#fff4c8', '#d9a441'], { speed: 230, size: 10, life: 900, gravity: 120, shard: true });
   ring(c, c.w * 2.2, '#ffd36a', 600); shake(1.6);
@@ -551,10 +567,10 @@ function cutIn(kind, element = 'phys') {
   const [img, idle] = el.querySelectorAll('img'), band = el.querySelector('.ci-band');
   if (jobArt) {   // 새 직업 일러스트로 컷인(설정에서 직업 일러스트를 끄면 예전 6프레임 캐릭터)
     img.src = jobArt; img.className = 'ci-card'; idle.remove();
-    app.append(el); setTimeout(() => el.remove(), 1000); return;
+    app.append(el); FXP.pan(1); setTimeout(() => el.remove(), 1000); return;
   }
   img.src = f2 || f0; idle.src = f0 || f2;
-  app.append(el);
+  app.append(el); FXP.pan(1);
   placeUpperBody(img, band, f2 || f0); placeUpperBody(idle, band, f2 || f0);
   // 공격 프레임(2)을 보여 준 뒤 대기 프레임(0)으로: 두 장을 미리 깔고 바꿔 끼워 깜빡임이 없게
   if (f0 && f2 && f0 !== f2) setTimeout(() => { img.style.visibility = 'hidden'; idle.style.visibility = 'visible'; }, 520);
@@ -745,6 +761,9 @@ $('#sound-hint').addEventListener('click', unlockAudio);
 $('#res-keep').addEventListener('click', e => resArm(e.currentTarget, '선택한 것만 남기기', () => post('res-keep', { main: $('#res-main').value, sub: $('#res-sub').value, extra: checkedIn('#res-extra'), skip: [...uncheckedIn('#res-maps'), ...uncheckedIn('#res-sfx')] })));
 $('#res-reset').addEventListener('click', e => resArm(e.currentTarget, '초기화(전부 다시 받기)', () => post('res-reset')));
 { const hc = $('#herocard-toggle'); hc.checked = heroCardArt; hc.addEventListener('change', () => { heroCardArt = hc.checked; try { localStorage.setItem('hvcb-herocard', heroCardArt ? '1' : '0'); } catch {} heroSig = ''; drawHero(); }); }
+// 연출 강도: 낮음(가독성 연출만) · 보통 · 높음(굴절·배경 깊이·환경 입자 많이)
+{ const seg = $('#fx-level'), mark = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.l === FXP.level)); mark();
+  seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; FXP.setLevel(+b.dataset.l); try { localStorage.setItem('hvcb-fx', b.dataset.l); } catch {} mark(); }); }
 { const cb = $('#cutin-toggle'); cb.checked = cutinOn; cb.addEventListener('change', () => { cutinOn = cb.checked; try { localStorage.setItem('hvcb-cutin', cutinOn ? '1' : '0'); } catch {} if (cutinOn) { cutinAt = 0; cutIn('skill', 'holy'); } }); }
 // 결과창
 const showNative = () => { result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };

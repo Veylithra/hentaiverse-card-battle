@@ -2,7 +2,7 @@
 // @name         HentaiVerse Card Battle
 // @name:ko      헨버스 카드배틀
 // @namespace    local.hentaiverse.card-battle
-// @version      0.8.1
+// @version      0.8.2
 // @description  HentaiVerse 전투를 타로카드 카드게임 화면으로 보여 줍니다
 // @updateURL    https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
 // @downloadURL  https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
@@ -358,7 +358,7 @@
   // ── 에셋 묶음(몬스터·맵·효과음): 지문이 같으면 보관함에서, 다르면 GitHub에서 한 번 받는다 ──
   const assetMem = new Map(), assetLoading = new Map(), assetFailed = new Map();
   let sentPacks = new Set();
-  function assetDb(){ return new Promise((ok,no)=>{ const r=indexedDB.open('hvss-assets',1); r.onupgradeneeded=()=>r.result.createObjectStore('p'); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }); }
+  function assetDb(){ return new Promise((ok,no)=>{ const r=indexedDB.open('hvcb-assets',1)   /* 0.8.2: 횡스크롤과 같은 이름이라 묶음이 서로 덮어써 매번 다시 받던 문제 */; r.onupgradeneeded=()=>r.result.createObjectStore('p'); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }); }
   async function assetDbDo(mode, fn){ const db=await assetDb(); try { return await new Promise((ok,no)=>{ const tx=db.transaction('p',mode), st=tx.objectStore('p'); let out; Promise.resolve(fn(st)).then(v=>{out=v;}); tx.oncomplete=()=>ok(out); tx.onerror=()=>no(tx.error); }); } finally { db.close(); } }
   function loadAsset(name){
     const meta=ASSET_INDEX[name]; if(!meta) return Promise.resolve(null);
@@ -555,7 +555,10 @@
     return Object.fromEntries(out);
   }
   function readLogRows() {
-    return [...(document.querySelector('#textlog')?.querySelectorAll('tr') || [])].slice(0,100).map(row=>({row,line:row.textContent.trim().replace(/\s+/g,' ')}));
+    // 로그가 길어져도(라운드 누적) 최근 100줄만 읽는다: 전체 목록을 만들지 않는다
+    const rows=document.querySelector('#textlog')?.rows || document.querySelector('#textlog')?.getElementsByTagName('tr') || [], out=[];
+    for(let i=0;i<rows.length&&out.length<100;i++){ const row=rows[i]; out.push({row,line:row.textContent.trim().replace(/\s+/g,' ')}); }
+    return out;
   }
   // MID 기억: 전투 로그의 "Spawned Monster" 줄은 싸우는 동안 밀려 사라지므로, 칸(A~)별 MID를 그 라운드 동안 기억한다.
   // 같은 칸에 다른 이름의 몬스터가 나오면(새 라운드) 기억을 버린다. 그래서 네임드가 도중에 일반으로 바뀌지 않는다.
@@ -1300,7 +1303,7 @@
   // 매크로 확인(포니 퀴즈)이 뜨면 화면을 비켜 준다
   const riddleUp=()=>{ const r=document.getElementById('riddlemaster'); if(!r) return false; const b=r.getBoundingClientRect(); return b.height>40 && b.width>100 && getComputedStyle(r).visibility!=='hidden' && Boolean(r.querySelector('img,input')); };
   function battlePresent(){ return gameCards().length>0 && !riddleUp(); }
-  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.1', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
+  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.2', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
   function autoOpen(){ if(document.getElementById('hvss-overlay')) { if(host) host.style.display=battlePresent()?'':'none'; return; }  // 횡스크롤이 열려 있으면 양보
     if(nativeResultView && !readCompletion()) { nativeResultView=false; dismissedForPage=false; } if(!overlay && !dismissedForPage && battlePresent()) openOverlay(); if(host) host.style.display=battlePresent()?'':'none'; }
   let host;
