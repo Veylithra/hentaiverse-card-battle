@@ -10,7 +10,8 @@ const STAGES = (() => { try { return __HVS_STAGES__; } catch { return {}; } })()
 const BGM = (() => { try { return __HVS_BGM__; } catch { return {}; } })();
 const SOUND_PACKS = (() => { try { return __HVS_SOUNDS__; } catch { return {}; } })();
 const FX = (() => { try { return __HVS_FX__; } catch { return {}; } })();
-const CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
+let CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
+const realSrc = v => (typeof v === 'string' && v.length > 8 ? v : '');   // 'x'는 '카드배틀 전용 그림으로 대체'라는 표시
 const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
 const restart = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
 const fmt = v => Number(String(v || 0).replace(/,/g, '')).toLocaleString('ko-KR');
@@ -151,6 +152,7 @@ function renderFoes(list) {
     setText(el.querySelector('.gem'), m.slot || '');
     const img = el.querySelector('img'), src = cardArt(m);
     if (src && img.getAttribute('src') !== src) img.src = src;
+    img.style.visibility = src ? '' : 'hidden';
     const hp = Number.isFinite(m.hp) ? Math.max(0, Math.min(100, m.hp)) : (isDead(m) ? 0 : 100);
     el.querySelector('.cbar').style.setProperty('--r', `${hp}%`);
     el.classList.toggle('named', isNamed(m)); el.classList.toggle('own', Boolean(m.ownArt));
@@ -278,13 +280,15 @@ function applyMap(id, setting) {
 // ── 상태 적용 ──
 let resultDismissedFor = '', lastCompletion = '';
 function resolveAssets(state) {
-  (state.monsters || []).forEach(m => { if (m.portraitKey) m.portrait = assets.get(m.portraitKey) || ''; m.card = (m.cardKey && assets.get(m.cardKey)) || m.portrait || '';
+  (state.monsters || []).forEach(m => { m.portrait = realSrc(m.portraitKey && assets.get(m.portraitKey)); m.card = realSrc(m.cardKey && assets.get(m.cardKey)) || m.portrait;
     // 카드배틀 전용 네임드 카드 그림(assets/cardfx/n-<키>.webp)이 있으면 그걸 쓴다
     const ck = String(m.cardKey || ''), nk = ck.replace(/^(?:named-icon|card-elite):/, ''), ok = ck.replace(/^card-normal:/, '');
     const own = /^card-normal:/.test(ck) ? CARDFX[`o-${ok}`] : CARDFX[`n-${nk}`];
     if (own) { m.card = own; m.ownArt = true; } });
 }
+let lastState = null;
 function applyState(state) {
+  lastState = state;
   resolveAssets(state);
   setText($('#battle-type'), state.battleType || '');
   const round = Number(state.round) || 0, total = Number(state.total) || 0;
@@ -330,7 +334,7 @@ function applyState(state) {
   if (round && round !== lastRound) {
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
-    lastRound = round; combo = 0;
+    lastRound = round; combo = 0; roundLoot = []; $('#loot')?.replaceChildren();
     for (const el of cards.values()) el.remove(); cards.clear(); sigFoes = '';
   }
   renderFoes(state.monsters || []);
@@ -340,7 +344,7 @@ function applyState(state) {
     if (ckey !== lastCompletion) {
       lastCompletion = ckey;
       setText($('#result-title'), /defeat|lose|fled|패배/i.test(state.completion) ? 'DEFEAT' : 'VICTORY');
-      setText($('#result-text'), state.completion);
+      setText($('#result-text'), state.completion); renderLootInResult();
     }
     setText($('#result-close'), state.completionAction === 'next' ? '다음 라운드' : '전투 마치기');
     result.hidden = false;
@@ -520,6 +524,48 @@ function showCombo(n) {
   clearTimeout(comboHide); comboHide = setTimeout(() => { el.className = ''; }, 1700);
 }
 
+
+// ── 보상 카드: 드랍·경험치·크레딧을 등급별 카드로 ──
+let roundLoot = [];
+function rewardOf(e) {
+  const name = String(e.item || ''), gain = e.gain || '';
+  const tier = gain === 'credit' ? 'credit' : gain === 'exp' ? 'exp'
+    : /\bPeerless\b/i.test(name) ? 'peerless' : /\bLegendary\b/i.test(name) ? 'legendary'
+    : /\b(?:Magnificent|Exquisite)\b/i.test(name) ? 'epic' : /\bSuperior\b/i.test(name) ? 'rare' : 'common';
+  const icon = gain === 'credit' ? '💰' : gain === 'exp' ? '✨'
+    : /potion|draught|elixir|drink/i.test(name) ? '⚗' : /scroll/i.test(name) ? '📜' : /infusion/i.test(name) ? '🧪'
+    : /crystal|shard|gem/i.test(name) ? '💎' : /token|artifact|figurine|trophy/i.test(name) ? '🏆'
+    : /\b(?:Average|Fair|Superior|Exquisite|Magnificent|Legendary|Peerless|Crude)\b/i.test(name) ? '⚔' : '✦';
+  return { name, tier, icon, color: e.color || '' };
+}
+const TIER_LABEL = { peerless:'PEERLESS', legendary:'LEGENDARY', epic:'EPIC', rare:'RARE', common:'ITEM', credit:'CREDIT', exp:'EXP' };
+function rewardCard(r) {
+  const el = document.createElement('div'); el.className = `reward t-${r.tier}`; el.title = r.name;
+  el.innerHTML = `<i class="holo"></i><b class="rw-icon">${r.icon}</b><span class="rw-name">${esc(r.name)}</span><em class="rw-tier">${TIER_LABEL[r.tier]}</em>`;
+  if (r.color && r.tier !== 'credit' && r.tier !== 'exp') el.style.setProperty('--ic', r.color);
+  return el;
+}
+function showReward(r) {
+  const tray = $('#loot');
+  if (!tray || getComputedStyle(tray).display === 'none') {   // 좁은 화면은 예전처럼 글자 알림
+    const d = document.createElement('div'); d.className = 'drop'; d.textContent = `${r.icon} ${r.name}`;
+    d.style.top = `${560 - (document.querySelectorAll('.drop').length * 40)}px`;
+    if (r.color) d.style.color = r.color;
+    app.append(d); setTimeout(() => d.remove(), 2300); return;
+  }
+  const el = rewardCard(r); el.classList.add('in');
+  tray.prepend(el);
+  while (tray.children.length > 6) tray.lastChild.remove();
+  if (/peerless|legendary/.test(r.tier)) { showBanner(TIER_LABEL[r.tier] + '!'); flash('rgba(255,220,140,.35)', 220); }
+}
+function renderLootInResult() {
+  const box = $('#result-loot'); if (!box) return;
+  const order = ['peerless','legendary','epic','rare','common','credit','exp'];
+  const list = [...roundLoot].sort((a, b) => order.indexOf(a.tier) - order.indexOf(b.tier)).slice(0, 12);
+  box.replaceChildren(...list.map((r, i) => { const el = rewardCard(r); el.style.animationDelay = `${i * 90}ms`; el.classList.add('deal'); return el; }));
+  box.hidden = !list.length;
+}
+
 // ── 이벤트(타격·피격·아이템·드랍) ──
 function nameOf(id) { return cards.get(id)?.querySelector('.name')?.textContent || '몬스터'; }
 function onEvent(event) {
@@ -555,12 +601,11 @@ function onEvent(event) {
     return;
   }
   if (event.kind === 'drop') {
-    playSfx('gem', { heavy: event.gain !== 'exp' && event.gain !== 'credit' });
-    log(event.gain === 'credit' ? '💰' : event.gain === 'exp' ? '✦' : '💎', esc(event.item), 'gold');
-    const d = document.createElement('div'); d.className = 'drop'; d.textContent = event.item;
-    d.style.top = `${560 - (document.querySelectorAll('.drop').length * 40)}px`;
-    if (event.color) d.style.color = event.color;
-    app.append(d); setTimeout(() => d.remove(), 2300);
+    const r = rewardOf(event);
+    playSfx('gem', { heavy: r.tier !== 'exp' && r.tier !== 'credit' && r.tier !== 'common' });
+    log(r.icon, esc(event.item), 'gold');
+    roundLoot.push(r); if (roundLoot.length > 40) roundLoot.shift();
+    showReward(r, event);
   }
 }
 // 성녀 스킬음 등은 audio 쪽에서 onEvent를 감싼다
@@ -633,6 +678,12 @@ addEventListener('message', event => {
   if (type === 'hv-side-scroll:asset' && typeof event.data.key === 'string') {
     const src = String(event.data.src || ''); assets.set(event.data.key, src);
     if (src && !predecoded.has(event.data.key)) { const im = new Image(); im.src = src; im.decode?.().catch(() => {}); predecoded.set(event.data.key, im); }
+  }
+  if (type === 'hv-side-scroll:cardfx' && event.data.fx && typeof event.data.fx === 'object') {
+    // 카드 그림 묶음이 도착: 합치고 지금 화면을 다시 그린다
+    CARDFX = { ...CARDFX, ...event.data.fx };
+    if (CARDFX.cardback) document.documentElement.style.setProperty('--cardback', `url("${CARDFX.cardback}")`);
+    heroSig = ''; sigFoes = ''; const mid = mapId; mapId = ''; if (lastState) applyState(lastState); else if (mid) applyMap(mid);
   }
   if (type === 'hv-side-scroll:state') applyState(event.data);
   if (type === 'hv-side-scroll:sfx') playSfx(String(event.data.name), event.data);

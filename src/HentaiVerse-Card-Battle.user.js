@@ -2,7 +2,7 @@
 // @name         HentaiVerse Card Battle
 // @name:ko      헨버스 카드배틀
 // @namespace    local.hentaiverse.card-battle
-// @version      0.5.0
+// @version      0.6.0
 // @description  HentaiVerse 전투를 타로카드 카드게임 화면으로 보여 줍니다
 // @updateURL    https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
 // @downloadURL  https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
@@ -20,6 +20,8 @@
 
   const UI_DOCUMENT = __HVS_UI_DOCUMENT__;
   // 캐릭터 그림은 스크립트 밖(GitHub의 dist/packs/hero/<스타일>/<직업>.json)에 두고, 필요한 직업만 받아 브라우저에 보관한다(0.16.0)
+  const CARDFX_PACK = __HVS_CARDFX_PACK__; // 카드 그림 묶음 { h:내용 지문, kb }
+  const CARDFX_URL = 'https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/packs/cardfx.json';
   const HERO_INDEX = __HVS_HERO_INDEX__; // { 스타일: { 직업: { n:프레임 수, h:내용 지문, kb } } }
   const HERO_PACKS = Object.fromEntries(Object.entries(HERO_INDEX).map(([st, jobs]) => [st, Object.fromEntries(Object.keys(jobs).map(j => [j, true]))]));
   const PACK_BASE = 'https://raw.githubusercontent.com/Veylithra/hentaiverse-side-scroll/main/dist/packs/hero/';
@@ -327,6 +329,26 @@
     if (/\b(?:dual|이도류|쌍수)\b/i.test(n)) return 'dagger-rogue';
     if (/\bunarmed\b|맨손|空手|徒手|素手|无武器|無武器/i.test(n)) return mainSpellJob() || 'saint';
   }
+
+  // ── 카드 그림 묶음: 처음 한 번만 받아 IndexedDB 'hvcb-cardfx'에 두고, 지문이 바뀔 때만 다시 받는다 ──
+  let cardfxData = null, cardfxLoading = null;
+  function cardfxDb(){ return new Promise((ok,no)=>{ const r=indexedDB.open('hvcb-cardfx',1); r.onupgradeneeded=()=>r.result.createObjectStore('p'); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }); }
+  async function cardfxDo(mode, fn){ const db=await cardfxDb(); try { return await new Promise((ok,no)=>{ const tx=db.transaction('p',mode), st=tx.objectStore('p'); let out; Promise.resolve(fn(st)).then(v=>{out=v;}); tx.oncomplete=()=>ok(out); tx.onerror=()=>no(tx.error); }); } finally { db.close(); } }
+  function loadCardfx(){
+    if(cardfxData) return Promise.resolve(cardfxData);
+    if(cardfxLoading) return cardfxLoading;
+    cardfxLoading=(async()=>{
+      let rec=null; try { rec=await cardfxDo('readonly', st=>idbReq(st.get('pack'))); } catch {}
+      if(rec && rec.h===CARDFX_PACK.h && rec.d) return (cardfxData=rec.d);
+      const r=await fetch(`${CARDFX_URL}?v=${CARDFX_PACK.h}`, { cache:'no-cache' });
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const d=await r.json();
+      await cardfxDo('readwrite', st=>st.put({ h:CARDFX_PACK.h, d }, 'pack')).catch(()=>{});
+      return (cardfxData=d);
+    })().catch(e=>{ console.info('[헨버스 카드배틀] 카드 그림 받기 실패', e); setTimeout(()=>{ cardfxLoading=null; }, 30000); return null; });
+    return cardfxLoading;
+  }
+  function sendCardfx(){ loadCardfx().then(d=>{ if(d) post('cardfx', { fx:d }); }); }
   // ── 캐릭터 그림 보관함(IndexedDB 'hvss-hero'): 받은 직업 그림을 저장해 두고, 정리하면 지운다 ──
   const heroMem = new Map();          // '스타일/직업' → 프레임 배열(지금 쓰는 것만 메모리에)
   const heroLoading = new Map();      // '스타일/직업' → Promise
@@ -1131,7 +1153,7 @@
     target.dispatchEvent(ev);
     scheduleSync();
   }
-  function onFrameLoad(){sentAssets=new Set();lastPostedSignature='';sync();sendVoices();}
+  function onFrameLoad(){sentAssets=new Set();lastPostedSignature='';sync();sendVoices();sendCardfx();}
   function onMessage(event){
     if(event.source!==frame?.contentWindow||!event.data||typeof event.data!=='object') return;
     if(event.data.type==='hv-side-scroll:ready') onFrameLoad();
@@ -1212,7 +1234,7 @@
   // 매크로 확인(포니 퀴즈)이 뜨면 화면을 비켜 준다
   const riddleUp=()=>{ const r=document.getElementById('riddlemaster'); if(!r) return false; const b=r.getBoundingClientRect(); return b.height>40 && b.width>100 && getComputedStyle(r).visibility!=='hidden' && Boolean(r.querySelector('img,input')); };
   function battlePresent(){ return gameCards().length>0 && !riddleUp(); }
-  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.5.0', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
+  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.6.0', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
   function autoOpen(){ if(document.getElementById('hvss-overlay')) { if(host) host.style.display=battlePresent()?'':'none'; return; }  // 횡스크롤이 열려 있으면 양보
     if(nativeResultView && !readCompletion()) { nativeResultView=false; dismissedForPage=false; } if(!overlay && !dismissedForPage && battlePresent()) openOverlay(); if(host) host.style.display=battlePresent()?'':'none'; }
   let host;

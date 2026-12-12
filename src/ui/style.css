@@ -381,3 +381,34 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes woundPulse{50%{filter:sepia(.5) saturate(2.4) hue-rotate(-30deg) brightness(.85)}}
 .hero-card.wounded{box-shadow:0 0 0 2px #ff3b4e,0 0 24px rgba(255,40,60,.6),0 12px 26px rgba(0,0,0,.6)}
 .avatar-img.own{background-size:cover;background-position:50% 15%}
+
+/* ── 보상 카드 ── */
+#loot{left:350px;bottom:24px;width:300px;height:110px;display:flex;flex-direction:row-reverse;justify-content:flex-end;z-index:6;pointer-events:auto}
+#loot .reward{margin-left:-26px;flex:0 0 74px;height:104px}
+#loot .reward:last-child{margin-left:0}
+#loot .reward:hover{transform:translateY(-12px) scale(1.08);z-index:2}
+.pv #loot,.ml #loot{display:none}
+.reward{position:relative;width:74px;height:104px;border-radius:9px;padding:5px;display:grid;grid-template-rows:1fr auto auto;justify-items:center;align-items:center;gap:2px;overflow:hidden;
+  background:linear-gradient(180deg,#2b1d45,#160f26) padding-box,var(--rb,linear-gradient(155deg,#ddd,#888)) border-box;border:3px solid transparent;
+  box-shadow:0 8px 16px rgba(0,0,0,.55);transition:transform .15s;font-family:var(--font)}
+.rw-icon{font-size:30px;line-height:1;filter:drop-shadow(0 2px 3px #000)}
+.rw-name{font:700 9px/1.15 var(--font);text-align:center;color:var(--ic,#f6efe0);max-height:3.5em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.rw-tier{font:900 8px/1 var(--serif);font-style:normal;letter-spacing:.12em;color:var(--tc,#c3b7d8)}
+.reward .holo{display:none;position:absolute;inset:0;pointer-events:none;mix-blend-mode:color-dodge;opacity:.6;background:linear-gradient(115deg,transparent 25%,rgba(255,80,200,.55) 38%,rgba(80,240,255,.55) 46%,rgba(255,250,120,.55) 54%,transparent 70%);background-size:260% 260%;animation:holo 2.6s linear infinite}
+.t-common{--rb:linear-gradient(155deg,#e8e8e8,#8a8a8a)}
+.t-rare{--rb:linear-gradient(155deg,#bfe4ff,#2f7fd8);--tc:#8fd0ff}
+.t-epic{--rb:linear-gradient(155deg,#e9c8ff,#8a3cff);--tc:#d6a8ff}
+.t-legendary{--rb:linear-gradient(155deg,#fff0b0,#ff9a1a 50%,#c25a00);--tc:#ffc86a;box-shadow:0 0 18px rgba(255,160,40,.7),0 8px 16px rgba(0,0,0,.55)}
+.t-peerless{--rb:conic-gradient(#ff6ad5,#ffd36a,#6af0ff,#a46aff,#ff6ad5);--tc:#fff;box-shadow:0 0 22px rgba(255,120,220,.8),0 8px 16px rgba(0,0,0,.55)}
+.t-legendary .holo,.t-peerless .holo{display:block}
+.t-credit{--rb:linear-gradient(155deg,#fff3b0,#d9a441);--tc:#ffe08a}
+.t-exp{--rb:linear-gradient(155deg,#c8f0ff,#4fb3ff);--tc:#a8e0ff}
+.reward.in{animation:rewardIn .6s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes rewardIn{0%{opacity:0;transform:translateY(-120px) rotateY(180deg) scale(.6)}60%{opacity:1;transform:translateY(6px) rotateY(0) scale(1.08)}100%{transform:none}}
+#result-loot{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:0 0 16px;max-width:560px}
+#result-loot[hidden]{display:none}
+#result-loot .reward{width:84px;height:118px}
+#result-loot .rw-icon{font-size:34px}
+.reward.deal{animation:deal .5s cubic-bezier(.2,.9,.3,1.2) both}
+@keyframes deal{0%{opacity:0;transform:translateY(40px) rotate(-12deg) scale(.7)}100%{opacity:1;transform:none}}
+.pv #result-loot .reward{width:70px;height:98px}

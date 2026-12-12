@@ -72,7 +72,18 @@ for (const m of ['cave','forest','ruins']) {
 // 카드 이펙트: assets/cardfx/<이름>.webp (검정 배경 → 화면에서 screen 합성)
 const cardfx = {};
 const cardfxDir = path.join(root, 'assets/cardfx');
-if (fs.existsSync(cardfxDir)) for (const f of fs.readdirSync(cardfxDir).sort()) if (/\.(webp|png)$/.test(f)) cardfx[f.replace(/\.\w+$/, '')] = data(`assets/cardfx/${f}`);
+// 타격 이펙트(작음)는 스크립트에 넣고, 카드 그림·뒷면·홀 배경(큼)은 dist/packs/cardfx.json 으로 따로 내보내 처음 한 번만 받는다
+const cardPack = {};
+if (fs.existsSync(cardfxDir)) for (const f of fs.readdirSync(cardfxDir).sort()) if (/\.(webp|png)$/.test(f)) {
+  const k = f.replace(/\.\w+$/, ''), v = data(`assets/cardfx/${f}`);
+  if (/^(?:[njo]-|cardback$|hall$)/.test(k)) cardPack[k] = v; else cardfx[k] = v;
+}
+const cardPackBody = JSON.stringify(cardPack);
+const cardPackMeta = { h: require('node:crypto').createHash('sha1').update(cardPackBody).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(cardPackBody) / 1024) };
+fs.mkdirSync(path.join(root, 'dist/packs'), { recursive: true });
+fs.writeFileSync(path.join(root, 'dist/packs/cardfx.json'), cardPackBody);
+// 카드배틀 전용 그림이 있는 몬스터는 옛 그림을 빼고 표시만 남긴다('x')
+const ownN = k => cardPack[`n-${k}`], ownO = k => cardPack[`o-${k}`];
 const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => read('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
 const portrait = data('assets/placeholders/monster-portrait-pixel-tall.svg');
 const silhouette = data('assets/placeholders/monster-shadow-walk-2f.svg');
@@ -97,14 +108,15 @@ let built = source
   .replace('__HVS_UI_DOCUMENT__', JSON.stringify(html))
   .replace('__HVS_HERO_INDEX__', JSON.stringify(heroIndex))
   .replace('__HVS_HERO_SIZE__', JSON.stringify(JSON.parse(read('assets/characters/packs/subculture-sizes.json'))))
-  .replace('__HVS_MONSTER_PORTRAITS__', JSON.stringify({ordinary,elite:{}}))
+  .replace('__HVS_MONSTER_PORTRAITS__', JSON.stringify({ordinary:Object.fromEntries(Object.entries(ordinary).map(([k,v])=>[k,ownO(k)?'x':v])),elite:{}}))
+  .replace('__HVS_CARDFX_PACK__', JSON.stringify(cardPackMeta))
   .replace('__HVS_NAMED__', JSON.stringify((() => {
     const meta = JSON.parse(read('assets/generated/named-meta.json')), art = {}, icon = {};
-    for (const k of Object.keys(meta)) { art[k] = data(`assets/generated/named/${k}.webp`); icon[k] = data(`assets/generated/named-icons/${k}.webp`); }
+    for (const k of Object.keys(meta)) { art[k] = ownN(k) ? 'x' : data(`assets/generated/named/${k}.webp`); icon[k] = ownN(k) ? 'x' : data(`assets/generated/named-icons/${k}.webp`); }
     const gmeta = fs.existsSync(path.join(root, 'assets/generated/general-meta.json')) ? JSON.parse(read('assets/generated/general-meta.json')) : {};
     return { art, icon, meta, gmeta };
   })()))
-  .replace('__HVS_CARD_ART__', JSON.stringify(cardArt))
+  .replace('__HVS_CARD_ART__', JSON.stringify({normal:Object.fromEntries(Object.entries(cardArt.normal).map(([k,v])=>[k,ownO(k)?'x':v])),elite:Object.fromEntries(Object.entries(cardArt.elite).map(([k,v])=>[k,ownN(k)?'x':v]))}))
   .replace('__HVS_SYSTEM_MONSTER_PORTRAITS__', JSON.stringify(JSON.parse(read('assets/monsters/system-map.json'))));
 if (built.includes('__HVS_')) throw new Error('Unresolved build placeholder');
 fs.mkdirSync(path.join(root,'dist'),{recursive:true});
@@ -112,4 +124,5 @@ if (EN_I18N) built = tr(built, EN_I18N.final);
 if (LOCALE_I18N) built = tr(built, LOCALE_I18N.final, false);
 const suffix = { ko: '', en: '.en', ja: '.ja', 'zh-CN': '.zh-CN', 'zh-TW': '.zh-TW' }[LANG];
 fs.writeFileSync(path.join(root,'dist',`HentaiVerse-Card-Battle${suffix}.user.js`), built);
+console.log(`card pack ${cardPackMeta.kb}KB h=${cardPackMeta.h}`);
 console.log(`Built standalone userscript (${Buffer.byteLength(built)} bytes, ${Object.keys(JSON.parse(read('assets/monsters/ordinary.json'))).length} normal and ${Object.keys(JSON.parse(read('assets/monsters/elite.json'))).length} elite portraits).`);
