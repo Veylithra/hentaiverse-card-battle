@@ -2,7 +2,7 @@
 // @name         HentaiVerse Card Battle
 // @name:ko      헨버스 카드배틀
 // @namespace    local.hentaiverse.card-battle
-// @version      0.8.6
+// @version      0.8.7
 // @description  HentaiVerse 전투를 타로카드 카드게임 화면으로 보여 줍니다
 // @updateURL    https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
 // @downloadURL  https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
@@ -1323,7 +1323,7 @@
   // 매크로 확인(포니 퀴즈)이 뜨면 화면을 비켜 준다
   const riddleUp=()=>{ const r=document.getElementById('riddlemaster'); if(!r) return false; const b=r.getBoundingClientRect(); return b.height>40 && b.width>100 && getComputedStyle(r).visibility!=='hidden' && Boolean(r.querySelector('img,input')); };
   function battlePresent(){ return gameCards().length>0 && !riddleUp(); }
-  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.6', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
+  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.7', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
   function autoOpen(){ if(document.getElementById('hvss-overlay')) { if(host) host.style.display=battlePresent()?'':'none'; return; }  // 횡스크롤이 열려 있으면 양보
     if(nativeResultView && !readCompletion()) { nativeResultView=false; dismissedForPage=false; } if(!overlay && !dismissedForPage && battlePresent()) openOverlay(); if(host) host.style.display=battlePresent()?'':'none'; }
   let host;

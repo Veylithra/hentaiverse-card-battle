@@ -438,7 +438,7 @@ function applyState(state) {
   if (round && round !== lastRound) {
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
-    lastRound = round; combo = 0; roundLoot = []; FXP.clearDecals(); $('#loot')?.replaceChildren();
+    lastRound = round; combo = 0; roundLoot = []; FXP.clearTransient(); FXP.clearDecals(); $('#loot')?.replaceChildren();
     discardCards();
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
     fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
@@ -492,9 +492,7 @@ function sparks(at, n, colors, { speed = 160, size = 7, life = 520, gravity = 0,
   }
 }
 function ring(at, size, color, dur = 420) {
-  const r = document.createElement('i'); r.className = 'ring';
-  r.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--c:${color};animation-duration:${dur}ms`;
-  fxLayer.append(r); setTimeout(() => r.remove(), dur + 40);
+  return FXP.ring(at, size * .1, size * .5, color, dur / 1000, 3);
 }
 function shake(power = 1) {
   if (lowFx() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -514,18 +512,19 @@ function hitstop(el, ms, crit) {
 function hitFx(el, event) {
   const c = centerOf(el), elem = ELEM_FX[event.element] ? event.element : 'phys', col = ELEM_COLOR[elem];
   const crit = Boolean(event.critical), big = c.w * 1.55;
+  const accent = FXP.detail('accent', c);
   hitstop(el, crit ? 90 : 45, crit);
   el._elem = elem;
   FXP.hit({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem, crit, amount: event.amount });
   const at = { x: c.x, y: c.y - c.h * .06 };
   if (elem === 'phys') sprite(Math.random() < .5 || !CARDFX.cross ? 'slash' : 'cross', at, big, { rot: (Math.random() * 40 - 20) | 0, dur: 380, cls: 'cut' });
   else sprite(ELEM_FX[elem], at, big * 1.05, { rot: (Math.random() * 30 - 15) | 0, dur: 560 });
-  sprite('spark', at, big * .8, { rot: (Math.random() * 90) | 0, dur: 300, cls: 'pop' });
-  sparks(at, crit ? 26 : 14, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
+  if (accent) sprite('spark', at, big * .8, { rot: (Math.random() * 90) | 0, dur: 300, cls: 'pop' });
+  sparks(at, accent ? (crit ? 26 : 14) : 2, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
   ring(at, c.w * (crit ? 1.9 : 1.3), col[1], crit ? 520 : 380);
   if (crit) {
     cutIn('crit', elem);
-    sprite('crit', at, big * 1.5, { dur: 700, cls: 'boom' });
+    if (accent) sprite('crit', at, big * 1.5, { dur: 700, cls: 'boom' });
     shake(2.2);
   } else shake(event.amount > 5000 ? 1.2 : .6);
 }
@@ -533,7 +532,7 @@ function killFx(el, last = false) {
   const c = centerOf(el);
   FXP.kill({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem: el._elem || 'phys', last });
   sprite('shatter', c, c.w * 2.1, { dur: 800, cls: 'boom' });
-  sparks(c, 18, ['#fff4c8', '#d9a441'], { speed: 230, size: 10, life: 900, gravity: 120, shard: true });
+  sparks(c, FXP.detail('accent', c) ? 18 : 2, ['#fff4c8', '#d9a441'], { speed: 230, size: 10, life: 900, gravity: 120, shard: true });
   ring(c, c.w * 2.2, '#ffd36a', 600); shake(1.6);
   el.classList.add('shatter'); setTimeout(() => el.classList.remove('shatter'), 700);
 }
@@ -553,6 +552,7 @@ function hurtFx(att, amount, crit) {
 }
 function castFx(element) {
   const hc = $('#hero-card'), c = centerOf(hc), col = ELEM_COLOR[element] || ELEM_COLOR.phys;
+  if (!FXP.detail('cast', c)) return;
   const mc = document.createElement('i'); mc.className = 'circle';
   mc.style.cssText = `left:${c.x}px;top:${c.y + c.h * .38}px;width:${c.w * 1.8}px;height:${c.w * .7}px;--c:${col[1]}`;
   fxLayer.append(mc); setTimeout(() => mc.remove(), 900);
