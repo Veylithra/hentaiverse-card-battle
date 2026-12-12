@@ -1,15 +1,12 @@
 // 헨버스 카드배틀 화면 (iframe 안에서 동작)
-// 부모 스크립트(횡스크롤 엔진에서 갈라져 나옴)가 보내는 메시지: asset(그림 1회), state(전투 상태), events(타격·피격), sfx
+// 부모 스크립트(횡스크롤 엔진에서 갈라져 나옴)가 보내는 메시지: cardfx(카드 그림), state(전투 상태), events(타격·피격), sfx
 const $ = selector => document.querySelector(selector);
 const app = $('#app');
 const foesEl = $('#foes');
 const banner = $('#banner');
 const result = $('#result');
-const assets = new Map();
-const STAGES = (() => { try { return __HVS_STAGES__; } catch { return {}; } })();
 const BGM = (() => { try { return __HVS_BGM__; } catch { return {}; } })();
 const SOUND_PACKS = (() => { try { return __HVS_SOUNDS__; } catch { return {}; } })();
-const FX = (() => { try { return __HVS_FX__; } catch { return {}; } })();
 let CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
 const realSrc = v => (typeof v === 'string' && v.length > 8 ? v : '');   // 'x'는 '카드배틀 전용 그림으로 대체'라는 표시
 const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
@@ -108,7 +105,7 @@ function pileCenter(sel) {
 function drawCard(el) {
   const now = performance.now();
   if (now > drawResetAt) drawQueue = 0;
-  const delay = drawQueue++ * 110; drawResetAt = now + 700;
+  const duration = 680, delay = drawQueue++ * 100; drawResetAt = now + duration;
   requestAnimationFrame(() => {
     if (!el.isConnected) return;
     el.classList.remove('drawing');
@@ -121,13 +118,13 @@ function drawCard(el) {
       { transform: 'translate(0,-18px) rotateZ(2deg) rotateY(180deg) scale(1.05)', offset: .55 },
       { transform: 'translate(0,-10px) rotateY(90deg) scale(1.08)', offset: .78 },
       { transform: 'none', offset: 1 },
-    ], { duration: 720, delay, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'backwards' });
+    ], { duration, delay, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'backwards' });
     cardLater(() => { if (soundEnabled) playBuf('swing', .22); restart(foesEl.closest('.app').querySelector('.deck'), 'give', 260); }, delay);
-    cardLater(() => { if (soundEnabled) playBuf('gem', .18); }, delay + 560);
+    cardLater(() => { if (soundEnabled) playBuf('gem', .18); }, delay + Math.round(duration * .78));
     a.onfinish = () => { el.classList.remove('flying'); FXP.bounce(el.querySelector('.frame') || el); };
     a.oncancel = () => el.classList.remove('flying');
   });
-  return delay + 720;
+  return delay + duration;
 }
 // 처치한 카드의 그림자가 처치 더미로 날아간다(원래 카드는 회색으로 자리에 남음)
 function toGrave(el) {
@@ -172,7 +169,7 @@ let targetId = '';
 function setTarget(id) { targetId = id; for (const [k, el] of cards) el.classList.toggle('target', k === id && !el.classList.contains('dead')); }
 function renderFoes(list) {
   const items = [...list].sort((a, b) => String(a.slot).localeCompare(String(b.slot)));
-  const sig = JSON.stringify(items.map(m => [m.id, m.name, m.hp, isDead(m), Boolean(cardArt(m)), m.rarity]));
+  const sig = JSON.stringify(items.map(m => [m.id, m.name, m.hp, m.cardKey, isDead(m), Boolean(cardArt(m)), m.rarity]));
   if (sig === sigFoes) return;
   sigFoes = sig;
   const keep = new Set(items.map(m => m.id));
@@ -211,42 +208,34 @@ function damageOn(el, amount, crit, cls = '') {
   const d = document.createElement('div');
   d.className = `dmg${crit ? ' crit' : ''}${cls ? ' ' + cls : ''}`;
   d.innerHTML = `${crit && !cls ? '<small>CRITICAL</small>' : ''}${fmt(amount)}`;
-  d.style.left = `${40 + Math.random() * 20}%`;
+  const now = performance.now();
+  const lane = now - (el._damageAt ?? -Infinity) < 270 ? (el._damageLane + 1) % 6 : 0;
+  el._damageLane = lane;
+  el._damageAt = now;
+  d.style.left = [50,32,68,42,62,30][lane] + '%';
+  d.style.top = [40,24,51,60,15,44][lane] + '%';
   el.querySelector('.fxl').append(d);
   setTimeout(() => d.remove(), 1000);
 }
 
 
-// ── 캐릭터 6프레임 공식(횡스크롤과 같음): 0·1 대기, 2 공격·스킬, 3 피격, 4·5 HP 30% 이하 ──
-let heroCardArt = (() => { try { return localStorage.getItem('hvcb-herocard') !== '0'; } catch { return true; } })(), heroJob = '', heroHpLow = false;
-let heroKeys = [], heroWounded = false, heroMode = 'idle', heroModeUntil = 0, heroTick = 0;
-const heroSrc = i => assets.get(heroKeys[Math.min(i, heroKeys.length - 1)] || '') || '';
-function drawHero() {
-  if (!heroKeys.length) return;
-  const six = heroKeys.length >= 6;
-  if (heroMode !== 'idle' && performance.now() > heroModeUntil) heroMode = 'idle';
-  const i = heroMode === 'skill' ? 2 : heroMode === 'hit' ? (six ? 3 : 1) : heroWounded ? 4 + (heroTick % 2) : heroTick % 2;
-  const img = $('#hero-art'), card = heroCardArt && CARDFX[`j-${heroJob}`];
-  $('#hero-card').classList.toggle('own', Boolean(card)); $('#hero-card').classList.toggle('wounded', heroWounded || (heroHpLow && Boolean(card)));
-  const src = card || heroSrc(i);
-  if (src && img.getAttribute('src') !== src) img.src = src;
-}
-function heroPose(mode, ms) { heroMode = mode; heroModeUntil = performance.now() + ms; drawHero(); setTimeout(drawHero, ms + 20); }
-setInterval(() => { heroTick++; drawHero(); }, 480);
-
+let heroJob = '';
 // ── 내 카드 · 프로필 ──
 let heroSig = '';
 const JOB_TITLE = { 'shield-knight':'THE KNIGHT', 'two-handed':'THE WARRIOR', 'dagger-rogue':'THE ROGUE', katana:'THE SAMURAI', 'katana-warrior':'THE SAMURAI', mace:'THE PALADIN', 'mace-warrior':'THE PALADIN', saint:'THE SAINT',
   'fire-mage':'THE MAGICIAN', 'ice-mage':'THE MAGICIAN', 'lightning-mage':'THE MAGICIAN', 'wind-mage':'THE MAGICIAN', 'dark-witch':'THE WITCH', mage:'THE MAGICIAN' };
 function setHero(p) {
   if (!p) return;
-  heroKeys = p.frameKeys || [];
-  heroWounded = Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3 && heroKeys.length >= 6;
-  heroJob = p.char || p.job || ''; heroHpLow = Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3;
-  const src = heroSrc(0);
-  const av = (heroCardArt && CARDFX[`j-${heroJob}`]) || src;
-  if (av && av !== heroSig) { heroSig = av; const a = $('#avatar'); a.style.backgroundImage = `url("${av}")`; a.classList.toggle('own', av !== src); figureBox(heroSrc(2)); figureBox(src); }
-  drawHero();
+  heroJob = p.char || p.job || 'saint';
+  const art = CARDFX['j-' + heroJob];
+  $('#hero-card').classList.toggle('wounded', Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3);
+  if (art && art !== heroSig) {
+    heroSig = art;
+    $('#hero-art').src = art;
+    $('#hero-card').classList.add('own');
+    $('#avatar').style.backgroundImage = `url("${art}")`;
+    $('#avatar').classList.add('own');
+  }
   if (p.name) { setText($('#hero-name'), p.name); setText($('#hero-card-name'), p.name); }
   setText($('#hero-title'), JOB_TITLE[p.char] || JOB_TITLE[p.job] || 'THE HERO');
   const lv = p.level?.value; setText($('#hero-level'), Number.isFinite(lv) ? `Lv.${lv}` : 'Lv.—');
@@ -298,13 +287,12 @@ function renderQuick(list) {
 }
 let heroOptSig = '';
 function renderHeroOptions(options, current) {
-  const sig = JSON.stringify([options.map(o => [o.k, o.chars.length]), current.style, current.char]);
-  if (sig === heroOptSig) return; heroOptSig = sig;
-  const st = $('#hero-style'), ch = $('#hero-char');
-  st.replaceChildren(...options.map(o => new Option(o.label, o.k, false, o.k === current.style)));
-  const pack = options.find(o => o.k === current.style) || options[0];
-  ch.replaceChildren(new Option('자동 (JPX 직업)', 'auto'), ...pack.chars.map(c => new Option(c.label, c.id)));
-  ch.value = pack.chars.some(c => c.id === current.char) ? current.char : 'auto';
+  const sig = JSON.stringify([options, current.char]);
+  if (sig === heroOptSig) return;
+  heroOptSig = sig;
+  const ch = $('#hero-char');
+  ch.replaceChildren(new Option('자동 (JPX 직업)', 'auto'), ...options.map(c => new Option(c.label, c.id)));
+  ch.value = options.some(c => c.id === current.char) ? current.char : 'auto';
 }
 
 // ── 맵: 맵 그림을 방 배경으로(흐리게) ──
@@ -314,7 +302,7 @@ function onPack(name, data) {
   if (!data || typeof data !== 'object') return;
   if (name.startsWith('map-')) {
     const id = name.slice(4);
-    if (data.stage) STAGES[id] = data.stage; if (data.hall) HALLS[id] = data.hall; if (data.bgm) BGM[id] = data.bgm;
+    if (data.hall) HALLS[id] = data.hall; if (data.bgm) BGM[id] = data.bgm;
     bgmBufs.delete(id);
     if (id === mapId) { mapId = ''; applyMap(id); }
   } else if (name.startsWith('sfx-')) {
@@ -346,6 +334,106 @@ function renderSfxList(ids, now) {
   if (now && SOUND_PACKS[now]) { setSoundPack(now); sel.value = now; }
 }
 // ── 리소스 관리: 메인·부·추가 직업 + 맵·효과음 체크(묶음이 늘면 항목도 저절로) ──
+// Keep the settings panel accessible even when the battle canvas is scaled down.
+const settingsHeader = $('#settings-panel h3');
+settingsHeader.id = 'settings-heading';
+$('#settings-panel').setAttribute('aria-labelledby', settingsHeader.id);
+const hideSettings = document.createElement('button');
+hideSettings.type = 'button';
+hideSettings.textContent = '×';
+hideSettings.setAttribute('aria-label', $('#close-button')?.getAttribute('aria-label') || $('#settings-close')?.textContent || '×');
+hideSettings.addEventListener('click', () => {
+  $('#settings-panel').hidden = true;
+  $('#settings-button').setAttribute('aria-expanded', 'false');
+  $('#settings-button').focus({preventScroll:true});
+});
+settingsHeader.append(hideSettings);
+const resourceHeading = $('#res-box summary');
+resourceHeading.id = 'resource-heading';
+$('#res-list').setAttribute('aria-labelledby', resourceHeading.id);
+resourceHeading.parentElement.addEventListener('toggle', () => {
+  if (resourceHeading.parentElement.open) resourceHeading.scrollIntoView({block:'start'});
+});
+const resText = __HVS_RESOURCE_TEXT__;
+// Keep the original button nodes and handlers. The dock uses viewport coordinates
+// so the native JPX control can cover the same rectangle on every screen.
+const actionDock = $('#actions');
+const commandList = document.createElement('div');
+commandList.id = 'command-list';
+const commandToggle = document.createElement('button');
+commandToggle.id = 'command-toggle';
+commandToggle.type = 'button';
+commandToggle.textContent = resText.actions;
+commandToggle.setAttribute('aria-controls', commandList.id);
+const modeButton = $('#jpx-main'), panelButton = $('#jpx-panel');
+const buttons = [...actionDock.querySelectorAll('[data-cmd]')];
+for (const key of ['attack','skill','items','defend','focus','spirit']) {
+  const button = buttons.find(b => b.dataset.cmd === key);
+  if (button) commandList.append(button);
+}
+actionDock.className = 'battle-controls';
+modeButton.className = 'mode-switch';
+modeButton.querySelector('i')?.remove();
+panelButton.className = 'panel-switch';
+const mark = document.createElement('span');
+mark.className = 'mode-mark';
+mark.textContent = 'JPX';
+modeButton.prepend(mark);
+actionDock.append(commandList, modeButton, commandToggle, panelButton);
+document.body.append(actionDock);
+function showCommands(open) {
+  commandList.hidden = !open;
+  commandToggle.setAttribute('aria-expanded', String(open));
+}
+let previousJpx;
+function updateActions(jpx, panel) {
+  if (previousJpx !== !!jpx) {
+    previousJpx = !!jpx;
+    showCommands(!jpx);
+    lastJpxRect = '';
+  }
+  actionDock.classList.toggle('with-panel', !!panel);
+  modeButton.setAttribute('aria-pressed', String(jpx?.mode === 'AUTO'));
+  panelButton.setAttribute('aria-expanded', String(panel?.view === 'full'));
+}
+commandToggle.addEventListener('click', () => showCommands(commandList.hidden));
+commandList.addEventListener('click', e => {
+  if (previousJpx && e.target.closest('button[data-cmd]')) showCommands(false);
+});
+document.addEventListener('pointerdown', e => {
+  if (previousJpx && !actionDock.contains(e.target)) showCommands(false);
+});
+panelButton.addEventListener('click', () => showCommands(false));
+actionDock.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !commandList.hidden) {
+    e.stopPropagation();
+    showCommands(false);
+    commandToggle.focus();
+  }
+});
+// An invisible native click target must not cover the settings or result dialog.
+const covers = [$('#settings-panel'), $('#result'), $('#deco')].filter(Boolean);
+let dockCovered;
+function updateDockCover() {
+  const covered = covers.some(p => !p.hidden);
+  if (covered === dockCovered) return;
+  dockCovered = covered;
+  actionDock.hidden = covered;
+  parent.postMessage({type:'hv-side-scroll:jpx-covered', covered}, '*');
+  if (!covered) { lastJpxRect = ''; requestAnimationFrame(reportJpxRect); }
+}
+const coverObserver = new MutationObserver(updateDockCover);
+for (const p of covers) coverObserver.observe(p, {attributes:true,attributeFilter:['hidden']});
+updateDockCover();
+
+const restoreFiles = document.createElement('button');
+restoreFiles.id = 'res-resume';
+restoreFiles.type = 'button';
+restoreFiles.hidden = true;
+restoreFiles.addEventListener('click', () => parent.postMessage({type:'hv-side-scroll:res-resume'}, '*'));
+document.body.append(restoreFiles);
+$('#res-clear').addEventListener('click', e => resArm(e.currentTarget, resText.clear, () =>
+  parent.postMessage({type:'hv-side-scroll:res-clear'}, '*')));
 let resSig = '', resArmed = '', resArmTimer;
 function checkRow(box, id, label, on, note = '') {
   const l = document.createElement('label'); l.dataset.id = id;
@@ -357,33 +445,32 @@ function checkRow(box, id, label, on, note = '') {
 function renderRes(r) {
   if (!r) return;
   const box = $('#res-box'); if (!box) return;
-  const main = $('#res-main'), sub = $('#res-sub');
-  if (!main.options.length) {
-    for (const j of r.jobs) main.append(new Option(j.label, j.id));
-    sub.append(new Option('없음', '')); for (const j of r.jobs) sub.append(new Option(j.label, j.id));
-    main.value = r.main || r.jobs[0].id; sub.value = r.sub || '';
-  }
-  const sig = JSON.stringify([r.main, r.sub, r.extra, (r.packs || []).map(p => [p.name, p.keep])]);
+  const sig = JSON.stringify((r.packs || []).map(p => [p.name, p.keep]));
   if (sig !== resSig) {
     resSig = sig;
-    if (r.main && document.activeElement !== main) main.value = r.main;
-    if (document.activeElement !== sub) sub.value = r.sub || '';
-    const ex = $('#res-extra'), mp = $('#res-maps'), sf = $('#res-sfx');
-    ex.replaceChildren(); mp.replaceChildren(); sf.replaceChildren();
-    for (const j of r.jobs) checkRow(ex, j.id, j.label, (r.extra || []).includes(j.id));
+    const mp = $('#res-maps'), sf = $('#res-sfx');
+    mp.replaceChildren(); sf.replaceChildren();
     for (const p of r.packs || []) checkRow(p.cat === 'map' ? mp : sf, p.name, p.label, p.keep, ` ${p.kb >= 1024 ? (p.kb / 1024).toFixed(1) + 'MB' : p.kb + 'KB'}`);
   }
-  const extraN = (r.extra || []).length, jl = id => r.jobs.find(j => j.id === id)?.label || id;
-  const kept = r.main ? `지금: ${jl(r.main)}${r.sub ? ' + ' + jl(r.sub) : ''}${extraN ? ` + 추가 ${extraN}` : ''}만 남김` : '지금: 전체 직업 사용';
-  setText($('#res-status'), r.busy || `${kept} · 저장된 그림 ${r.count}/${r.total}개 (${r.mb}MB)`);
+  const summary = `${resText.saved} ${r.count}/${r.total} (${r.mb} MB)`;
+  setText($('#res-status'), r.busy || [r.notice, summary].filter(Boolean).join(' · '));
+  for (const btn of document.querySelectorAll('#res-box button')) {
+    btn.disabled = !!r.busy || (!!r.paused && btn.id === 'res-keep');
+  }
+  restoreFiles.hidden = !!r.busy || !(r.paused || r.notice);
+  restoreFiles.textContent = `${r.notice} · ${resText.resume}`;
   box.classList.toggle('is-busy', !!r.busy);
 }
 function resArm(btn, label, run) {
   if (resArmed === btn.id) { clearTimeout(resArmTimer); resArmed = ''; btn.textContent = label; run(); return; }
+  if (resArmed) {
+    const previous = document.getElementById(resArmed);
+    previous.textContent = previous.dataset.label;
+  }
+  btn.dataset.label = label;
   resArmed = btn.id; btn.textContent = '한 번 더 누르면 실행';
   clearTimeout(resArmTimer); resArmTimer = setTimeout(() => { resArmed = ''; btn.textContent = label; }, 3000);
 }
-const checkedIn = sel => [...document.querySelectorAll(`${sel} input:checked`)].map(c => c.value);
 const uncheckedIn = sel => [...document.querySelectorAll(`${sel} input:not(:checked)`)].map(c => c.value);
 
 function applyMap(id, setting) {
@@ -396,7 +483,7 @@ function applyMap(id, setting) {
   // 맵마다 전용 TCG 배경(hall-<맵>)이 있으면 그걸, 없으면 공용 홀을 색만 바꿔 쓴다. 배경음악도 같은 맵으로(playBgm)
   const own = realSrc(HALLS[id]), hall = own || realSrc(CARDFX.hall);
   if (hall) { ra.style.backgroundImage = `url("${hall}")`; ra.classList.add('hall'); ra.dataset.map = own ? '' : id; ra.classList.toggle('own', Boolean(own)); app.classList.toggle('ownbg', Boolean(own)); }
-  else ra.style.backgroundImage = STAGES[id] ? `url("${STAGES[id]}")` : '';
+  else ra.style.backgroundImage = '';
   app.dataset.map = id; FXP.setEnv(id);
   playBgm();
 }
@@ -404,11 +491,13 @@ function applyMap(id, setting) {
 // ── 상태 적용 ──
 let resultDismissedFor = '', lastCompletion = '';
 function resolveAssets(state) {
-  (state.monsters || []).forEach(m => { m.portrait = realSrc(m.portraitKey && assets.get(m.portraitKey)); m.card = realSrc(m.cardKey && assets.get(m.cardKey)) || m.portrait;
-    // 카드배틀 전용 네임드 카드 그림(assets/cardfx/n-<키>.webp)이 있으면 그걸 쓴다
-    const ck = String(m.cardKey || ''), nk = ck.replace(/^(?:named-icon|card-elite):/, ''), ok = ck.replace(/^card-normal:/, '');
-    const own = /^card-normal:/.test(ck) ? CARDFX[`o-${ok}`] : CARDFX[`n-${nk}`];
-    if (own) { m.card = own; m.ownArt = true; } });
+  for (const m of state.monsters || []) {
+    const [kind, key] = String(m.cardKey || '').split(':');
+    const art = kind === 'card-normal' ? CARDFX['o-' + key] : CARDFX['n-' + key];
+    // Spike has no dedicated TCG card yet. Keep its elite identity.
+    m.card = art || (key === 'elite-spike' ? CARDFX['o-dragonkin'] : CARDFX.cardback) || '';
+    m.ownArt = !!m.card;
+  }
 }
 let lastState = null;
 function applyState(state) {
@@ -432,10 +521,11 @@ function applyState(state) {
   setHero(state.player);
   if (state.heroOptions) renderHeroOptions(state.heroOptions, state.heroSetting || {});
   saintMode = state.player?.char === 'saint';
-  hitVoiceOn = state.hitVoice !== false; heroStyleNow = state.player?.style || heroStyleNow;
+  hitVoiceOn = state.hitVoice !== false;
   { const hv = $('#hit-voice'); if (hv && hv.checked !== hitVoiceOn) hv.checked = hitVoiceOn; }
   // JPX
   const jpx = state.jpx, jb = $('#jpx-main');
+  updateActions(jpx, state.jpxPanel);
   jb.hidden = !jpx; $('#jpx-panel').hidden = !state.jpxPanel;
   setText($('#jpx-panel'), state.jpxPanel?.view === 'full' ? 'JPX 창 닫기' : 'JPX 창');
   if (jpx) {
@@ -543,7 +633,7 @@ function hitstop(el, ms, crit) {
 }
 function hitFx(el, event) {
   const c = FXP.hitBox(el, cards.values()), elem = ELEM_FX[event.element] ? event.element : 'phys', col = ELEM_COLOR[elem];
-  const crit = Boolean(event.critical), big = c.w * 1.55;
+  const crit = Boolean(event.critical), big = c.w * 1.38;
   // Only merge duplicate artwork on the same card within a short burst.
   const now = performance.now();
   if (el._elem === elem && now - el._paintAt < 65 && (!crit || el._paintCrit)) return;
@@ -556,11 +646,11 @@ function hitFx(el, event) {
   if (elem === 'phys') sprite(Math.random() < .5 || !CARDFX.cross ? 'slash' : 'cross', at, big, { rot: (Math.random() * 40 - 20) | 0, dur: 380, cls: 'cut' });
   else sprite(ELEM_FX[elem], at, big * 1.05, { rot: (Math.random() * 30 - 15) | 0, dur: 560 });
   if (accent) sprite('spark', at, big * .8, { rot: (Math.random() * 90) | 0, dur: 300, cls: 'pop' });
-  sparks(at, accent ? (crit ? 26 : 14) : 2, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
+  sparks(at, accent ? (crit ? 19 : 10) : 2, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
   ring(at, c.w * (crit ? 1.9 : 1.3), col[1], crit ? 520 : 380);
   if (crit) {
     cutIn('crit', elem);
-    if (accent) sprite('crit', at, big * 1.5, { dur: 700, cls: 'boom' });
+    if (accent) sprite('crit', at, big * 1.36, { dur: 580, cls: 'boom' });
     shake(2.2);
   } else shake(event.amount > 5000 ? 1.2 : .6);
 }
@@ -580,7 +670,7 @@ function hurtFx(att, amount, crit) {
     restart(att, 'strike', 380);
   }
   cardLater(() => {
-    restart(hc, 'hurt', 380); heroPose('hit', 380);
+    restart(hc, 'hurt', 380);
     sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
     sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
     shake(crit ? 2 : 1);   // 0.8.4: 맞을 때 화면 전체가 붉게 번쩍이던 것 제거
@@ -600,64 +690,21 @@ function healFx() {
   sparks(c, 14, ELEM_COLOR.heal, { speed: 70, size: 6, life: 1000, gravity: -140 });
 }
 
-// ── 컷인: 스킬·치명타 때 내 캐릭터 상반신을 크게(6프레임 중 2번 공격 프레임 → 0번 대기로) ──
+// ── 컷인: 스킬·치명타 때 직업 카드를 크게 표시 ──
 let cutinOn = (() => { try { return localStorage.getItem('hvcb-cutin') !== '0'; } catch { return true; } })();
 let cutinAt = 0;
 const ELEM_NAME = { fire:'FIRE', cold:'FROST', elec:'THUNDER', wind:'GALE', holy:'HOLY', dark:'DARK', phys:'SKILL' };
 function cutIn(kind, element = 'phys') {
   const now = performance.now();
-  const jobArt = heroCardArt && realSrc(CARDFX[`j-${heroJob}`]);
-  if (!cutinOn || lowFx() || now - cutinAt < 3500 || (!heroKeys.length && !jobArt)) return;
+  const jobArt = realSrc(CARDFX[`j-${heroJob}`]);
+  if (!cutinOn || lowFx() || now - cutinAt < 3500 || !jobArt) return;
   cutinAt = now;
-  const col = ELEM_COLOR[element] || ELEM_COLOR.phys, f2 = heroSrc(2), f0 = heroSrc(0);
+  const col = ELEM_COLOR[element] || ELEM_COLOR.phys;
   const el = document.createElement('div'); el.className = `cutin ${kind}`;
   el.style.setProperty('--c1', col[0]); el.style.setProperty('--c2', kind === 'crit' ? '#ffb02e' : col[1]);
-  el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><img class="ci-hero" alt=""><img class="ci-hero idle" alt=""><b class="ci-word">${kind === 'crit' ? 'CRITICAL!' : (ELEM_NAME[element] || 'SKILL') + '!'}</b><span class="ci-name">${esc($('#hero-name').textContent)}</span></div>`;
-  const [img, idle] = el.querySelectorAll('img'), band = el.querySelector('.ci-band');
-  if (jobArt) {   // 새 직업 일러스트로 컷인(설정에서 직업 일러스트를 끄면 예전 6프레임 캐릭터)
-    img.src = jobArt; img.className = 'ci-card'; idle.remove();
-    app.append(el); FXP.pan(1); setTimeout(() => el.remove(), 700); return;
-  }
-  img.src = f2 || f0; idle.src = f0 || f2;
-  app.append(el); FXP.pan(1);
-  placeUpperBody(img, band, f2 || f0); placeUpperBody(idle, band, f2 || f0);
-  // 공격 프레임(2)을 보여 준 뒤 대기 프레임(0)으로: 두 장을 미리 깔고 바꿔 끼워 깜빡임이 없게
-  if (f0 && f2 && f0 !== f2) setTimeout(() => { img.style.visibility = 'hidden'; idle.style.visibility = 'visible'; }, 364);
-  setTimeout(() => el.remove(), 700);
-}
-
-// 그림에서 캐릭터가 차지한 영역(불투명 픽셀)을 한 번 재 두고, 머리~가슴이 띠를 채우도록 키워 둔다
-const figBoxes = new Map();
-function figureBox(src) {
-  if (!src) return Promise.resolve(null);
-  if (figBoxes.has(src)) return figBoxes.get(src);
-  const job = new Promise(res => {
-    const im = new Image();
-    im.onload = () => {
-      try {
-        const W = 160, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth));
-        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-        const g = cv.getContext('2d'); g.drawImage(im, 0, 0, W, H);
-        const d = g.getImageData(0, 0, W, H).data;
-        let x0 = W, y0 = H, x1 = -1, y1 = -1;
-        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        if (x1 < 0) return res(null);
-        // 머리 쪽 가로 가운데: 윗부분 30%의 픽셀만으로 잡는다(무기·방패가 옆으로 뻗어도 얼굴이 가운데)
-        let sx = 0, n = 0; const yTop = y0 + (y1 - y0) * .3;
-        for (let y = y0; y <= yTop; y++) for (let x = x0; x <= x1; x++) if (d[(y * W + x) * 4 + 3] > 40) { sx += x; n++; }
-        const k = im.naturalWidth / W;
-        res({ nw: im.naturalWidth, nh: im.naturalHeight, x0: x0 * k, y0: y0 * k, x1: (x1 + 1) * k, y1: (y1 + 1) * k, cx: (n ? sx / n : (x0 + x1) / 2) * k });
-      } catch { res(null); }
-    };
-    im.onerror = () => res(null); im.src = src;
-  });
-  figBoxes.set(src, job); return job;
-}
-async function placeUpperBody(img, band, src) {
-  const b = await figureBox(src); if (!b || !img.isConnected) return;
-  const H = band.offsetHeight, figH = b.y1 - b.y0, scale = H / (figH * .40);
-  const top = -(b.y0 - figH * .03) * scale, left = band.offsetWidth * .24 - b.cx * scale;
-  Object.assign(img.style, { width: `${b.nw * scale}px`, height: `${b.nh * scale}px`, left: `${left}px`, top: `${top}px`, transform: 'rotate(7deg)', transformOrigin: `${b.cx * scale}px ${(b.y0 + figH * .25) * scale}px` });
+  el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><img class="ci-card" alt=""><b class="ci-word">${kind === 'crit' ? 'CRITICAL!' : (ELEM_NAME[element] || 'SKILL') + '!'}</b><span class="ci-name">${esc($('#hero-name').textContent)}</span></div>`;
+  el.querySelector('.ci-card').src = jobArt;
+  app.append(el); FXP.pan(1); setTimeout(() => el.remove(), 700);
 }
 
 // 내 카드가 대상으로 짧게 돌진(가로는 반쯤만)
@@ -724,7 +771,7 @@ function nameOf(id) { return cards.get(id)?.querySelector('.name')?.textContent 
 function onEvent(event) {
   const hc = $('#hero-card');
   if (event.kind === 'player-action') {
-    lungeTo(cards.get(targetId)); heroPose('skill', 420);
+    lungeTo(cards.get(targetId));
     if (event.action === 'skill') { castSound(event.element); castFx(event.element); cutIn('skill', event.element); } else playSfx('swing');
     return;
   }
@@ -769,9 +816,11 @@ document.querySelectorAll('.act[data-cmd]').forEach(b => b.addEventListener('cli
 $('#jpx-main').addEventListener('click', () => post('jpx-toggle'));
 $('#jpx-panel').addEventListener('click', () => post('jpx-panel'));
 function reportJpxRect() {
-  const jb = $('#jpx-main'); if (jb.hidden) return;
-  const r = jb.getBoundingClientRect(), pad = r.width * .05;
-  const rect = { x: Math.round(r.left + pad), y: Math.round(r.top + pad), w: Math.round(r.width - pad * 2), h: Math.round(r.height - pad * 2) };
+  const jb = $('#jpx-main');
+  if (jb.hidden || actionDock.hidden) return;
+  const r = jb.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const rect = {x:r.left,y:r.top,w:r.width,h:r.height};
   const sig = JSON.stringify(rect); if (sig === lastJpxRect) return; lastJpxRect = sig;
   post('jpx-rect', rect);
 }
@@ -783,7 +832,6 @@ const toggleSheet = (id, other) => { const p = $(id); p.hidden = !p.hidden; $(ot
 $('#settings-button').addEventListener('click', () => toggleSheet('#settings-panel', '#deco'));
 $('#deco-button').addEventListener('click', () => toggleSheet('#deco', '#settings-panel'));
 $('#settings-close').addEventListener('click', () => { $('#settings-panel').hidden = true; });
-$('#hero-style').addEventListener('change', e => post('setting', { key: 'heroStyle', value: e.target.value }));
 $('#hero-char').addEventListener('change', e => post('setting', { key: 'heroChar', value: e.target.value }));
 document.querySelectorAll('#map-opts [data-map]').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('#map-opts [data-map]').forEach(x => x.classList.toggle('on', x === b));
@@ -807,9 +855,8 @@ setInterval(syncBgmToggle, 500);
   sel.addEventListener('change', () => { setSoundPack(sel.value); unlockAudio(); post('setting', { key: 'soundPack', value: sel.value }); setTimeout(() => playBuf('hit', .7), 150); });
 })();
 $('#sound-hint').addEventListener('click', unlockAudio);
-$('#res-keep').addEventListener('click', e => resArm(e.currentTarget, '선택한 것만 남기기', () => post('res-keep', { main: $('#res-main').value, sub: $('#res-sub').value, extra: checkedIn('#res-extra'), skip: [...uncheckedIn('#res-maps'), ...uncheckedIn('#res-sfx')] })));
+$('#res-keep').addEventListener('click', e => resArm(e.currentTarget, '선택한 것만 남기기', () => post('res-keep', { skip: [...uncheckedIn('#res-maps'), ...uncheckedIn('#res-sfx')] })));
 $('#res-reset').addEventListener('click', e => resArm(e.currentTarget, '초기화(전부 다시 받기)', () => post('res-reset')));
-{ const hc = $('#herocard-toggle'); hc.checked = heroCardArt; hc.addEventListener('change', () => { heroCardArt = hc.checked; try { localStorage.setItem('hvcb-herocard', heroCardArt ? '1' : '0'); } catch {} heroSig = ''; drawHero(); }); }
 // 연출 강도: 낮음(가독성 연출만) · 보통 · 높음(굴절·배경 깊이·환경 입자 많이)
 { const seg = $('#fx-level'), mark = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.l === FXP.level)); mark();
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; FXP.setLevel(+b.dataset.l); try { localStorage.setItem('hvcb-fx', b.dataset.l); } catch {} mark(); }); }
@@ -826,16 +873,25 @@ document.addEventListener('keydown', e => {
 // 키 입력은 핸버스 페이지로 넘긴다(JPX·jpx-plus 단축키)
 for (const kind of ['keydown', 'keypress', 'keyup']) addEventListener(kind, e => {
   if (e.defaultPrevented || e.key === 'Escape' || e.isComposing) return;
-  const t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  const t = e.target; if (t?.closest?.('#settings-panel, #actions') || (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
   post('key', { kind, key: e.key, code: e.code, keyCode: e.keyCode, which: e.which, charCode: e.charCode, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, repeat: e.repeat });
 });
 
 addEventListener('message', event => {
   if (event.source !== parent || !event.data || typeof event.data !== 'object') return;
   const { type } = event.data;
-  if (type === 'hv-side-scroll:asset' && typeof event.data.key === 'string') {
-    const src = String(event.data.src || ''); assets.set(event.data.key, src);
-    if (src && !predecoded.has(event.data.key)) { const im = new Image(); im.src = src; im.decode?.().catch(() => {}); predecoded.set(event.data.key, im); }
+  // Some Chromium resizes deliver a bottom-edge click to the iframe element only.
+  if (type === 'hv-side-scroll:frame-click') {
+    const {x,y}=event.data;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const target=document.elementFromPoint(x,y);
+    const control=target?.closest('#actions button, #settings-panel button, #settings-panel summary, #settings-panel label, #settings-button, #quickbar button, #roster .roster-card, #foes .foe, .enemy');
+    if (control && !control.disabled) control.click();
+    return;
+  }
+  if (type === 'hv-side-scroll:resource-progress') {
+    setText($('#res-status'), event.data.busy);
+    return;
   }
   if (type === 'hv-side-scroll:pack' && typeof event.data.name === 'string') onPack(event.data.name, event.data.data);
   if (type === 'hv-side-scroll:cardfx' && event.data.fx && typeof event.data.fx === 'object') {

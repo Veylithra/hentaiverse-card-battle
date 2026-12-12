@@ -39,7 +39,7 @@
 
     <!-- 오른쪽 위: 아이콘 -->
     <div class="icons">
-      <button class="ib" id="deco-button" type="button" title="꾸미기(스타일·직업·맵)" aria-label="꾸미기">☰</button>
+      <button class="ib" id="deco-button" type="button" title="꾸미기(직업·맵)" aria-label="꾸미기">☰</button>
       <button class="ib" id="bgm-toggle" type="button" title="배경음악 켜기/끄기" aria-label="배경음악 켜기/끄기">♫</button>
       <button class="ib" id="sound-toggle" type="button" title="효과음 켜기/끄기" aria-label="효과음 켜기/끄기">🔊</button>
       <button class="ib" id="refresh-button" type="button" title="새로고침 (전체 재시작)" aria-label="새로고침">⟳</button>
@@ -90,36 +90,11 @@
     <!-- 꾸미기 -->
     <section class="sheet" id="deco" hidden>
       <h3>꾸미기</h3>
-      <label>캐릭터 스타일 <select id="hero-style"></select></label>
       <label>직업 <select id="hero-char"></select></label>
       <label>테이블(맵)
         <div class="seg" id="map-opts"><button type="button" data-map="auto">랜덤</button><button type="button" data-map="ruins">신전</button><button type="button" data-map="cave">던전</button><button type="button" data-map="forest">숲길</button></div>
       </label>
     </section>
-    <!-- 설정 -->
-    <section class="sheet" id="settings-panel" hidden>
-      <h3>설정</h3>
-      <label>배경음악 <b id="bgm-text">50%</b><input type="range" id="bgm-vol" min="0" max="100" step="5" value="50"></label>
-      <label>효과음 <select id="sound-pack"></select></label>
-      <label class="row"><input type="checkbox" id="hit-voice" checked> 피격음(모브·서브컬처)</label>
-      <label class="row"><input type="checkbox" id="cutin-toggle" checked> 스킬·치명타 컷인</label>
-      <label>연출 강도
-        <div class="seg" id="fx-level"><button type="button" data-l="0">낮음</button><button type="button" data-l="1">보통</button><button type="button" data-l="2">높음</button></div>
-      </label>
-      <label class="row"><input type="checkbox" id="herocard-toggle" checked> 내 카드를 직업 일러스트로 (끄면 캐릭터 6프레임)</label>
-      <details class="res-box" id="res-box"><summary>⚠ 리소스 관리</summary>
-        <small>남길 직업 그림·맵·효과음을 고르면 나머지는 지워 가볍게 합니다. 새 맵·효과음 묶음이 추가되면 여기에 저절로 나타나요. 초기화하면 전부 다시 받습니다.</small>
-        <label class="res-row">메인 <select id="res-main"></select></label>
-        <label class="res-row">부클래스 <select id="res-sub"></select></label>
-        <div class="res-group"><b>추가 직업</b><div class="res-checks" id="res-extra"></div></div>
-        <div class="res-group"><b>맵 (배경·음악)</b><div class="res-checks" id="res-maps"></div></div>
-        <div class="res-group"><b>효과음</b><div class="res-checks" id="res-sfx"></div></div>
-        <div class="row2"><button type="button" id="res-keep">선택한 것만 남기기</button><button type="button" id="res-reset">초기화(전부 다시 받기)</button></div>
-        <div class="res-status" id="res-status"></div>
-      </details>
-      <div class="row2"><button type="button" id="settings-refresh">⟳ 새로고침</button><button type="button" id="settings-close">닫기</button></div>
-    </section>
-
     <div class="banner" id="banner"></div>
     <div id="combo"></div>
     <div id="loot" aria-label="보상"></div>
@@ -137,6 +112,28 @@
       </div>
     </div>
   </main>
+    <!-- 설정 -->
+    <section class="sheet" id="settings-panel" tabindex="0" hidden>
+      <h3>설정</h3>
+      <label>배경음악 <b id="bgm-text">50%</b><input type="range" id="bgm-vol" min="0" max="100" step="5" value="50"></label>
+      <label>효과음 <select id="sound-pack"></select></label>
+      <label class="row"><input type="checkbox" id="hit-voice" checked> 피격음</label>
+      <label class="row"><input type="checkbox" id="cutin-toggle" checked> 스킬·치명타 컷인</label>
+      <label>연출 강도
+        <div class="seg" id="fx-level"><button type="button" data-l="0">낮음</button><button type="button" data-l="1">보통</button><button type="button" data-l="2">높음</button></div>
+      </label>
+      <details class="res-box" id="res-box"><summary>⚠ 리소스 관리</summary>
+        <div id="res-list" tabindex="0">
+          <div class="res-group"><b>맵 (배경·음악)</b><div class="res-checks" id="res-maps"></div></div>
+          <div class="res-group"><b>효과음</b><div class="res-checks" id="res-sfx"></div></div>
+        </div>
+        <div class="row2"><button type="button" id="res-keep">선택한 것만 남기기</button><button type="button" id="res-reset">초기화(전부 다시 받기)</button></div>
+        <small>__HVS_HELP__</small>
+        <button type="button" id="res-clear">__HVS_DELETE__</button>
+        <div class="res-status" id="res-status" role="status"></div>
+      </details>
+      <div class="row2"><button type="button" id="settings-refresh">⟳ 새로고침</button><button type="button" id="settings-close">닫기</button></div>
+    </section>
   <script src="app.js" defer></script>
 </body>
 </html>

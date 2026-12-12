@@ -70,7 +70,6 @@ function buildBank() {
   // 라그나로크 마법사 계열 느낌(새로 만든 소리): 시전할 때 '우웅~' 올라가는 영창 + 속성 소리
   const chant = (s, t, len, f0, f1) => (sweep(s, 'c1', f0 + (f1 - f0) * Math.min(1, t / len), t) * .6 + sweep(s, 'c2', (f0 + (f1 - f0) * Math.min(1, t / len)) * 1.5, t) * .3) * (.75 + .25 * Math.sin(t * 2 * Math.PI * 9)) * Math.min(1, t / .1) * Math.exp(-Math.max(0, t - len) * 9);
   // ── 목소리(애니메 여성 캐릭터풍 짧은 피격 소리) — 성대 떨림 + 모음 공명으로 새로 합성 ──
-  const bqf = (f, q) => { const w0 = 2 * Math.PI * f / SR, al = Math.sin(w0) / (2 * q), a0 = 1 + al; return { b0: al / a0, b2: -al / a0, a1: -2 * Math.cos(w0) / a0, a2: (1 - al) / a0, x1: 0, x2: 0, y1: 0, y2: 0 }; };
   const bqr = (f, x) => { const y = f.b0 * x + f.b2 * f.x2 - f.a1 * f.y1 - f.a2 * f.y2; f.x2 = f.x1; f.x1 = x; f.y2 = f.y1; f.y1 = y; return y; };
   // 미소녀(일본 애니풍) 짧은 비명: 높고 맑은 목소리, 올라갔다 떨어지는 억양, 끝은 'っ'처럼 딱 끊김
   const voice = ({ dur, f0, F, A, burst = 0, breath = .04, rel = .018, oq = .42 }) => () => {
@@ -219,7 +218,6 @@ function prepareReverb() {
 }
 // 소리는 처음 쓸 때 하나씩 만들고, 남은 것은 쉬는 시간에 하나씩 미리 만든다(라운드 시작 순간 렉 방지)
 const pcm = {};
-const predecoded = new Map();
 // ── 효과음 묶음: 선택한 묶음에 그 이름의 파일이 있으면 파일 소리, 없으면 코드 합성음 ──
 let soundPack = SOUND_PACKS.v2 ? 'v2' : 'v1';
 const packBufs = new Map();      // '묶음:이름' → AudioBuffer
@@ -294,7 +292,7 @@ function hitSound(element, critical, heavy) {
   playBuf(name, element && element !== 'phys' ? .6 : .7);
 }
 function castSound(element) {
-  if (saintMode && packFile('holy1')) return;   // 성녀는 오르간 화음이 대신 난다
+  if (saintMode && packFile('holy1')) return;   // 성녀는 전용 스킬음을 사용한다
   const map = { fire:'castFire', cold:'castCold', elec:'castElec', wind:'castWind', holy:'castHoly', dark:'castDark' };
   playBuf(map[element] || 'castPhys', element === 'holy' ? .7 : .5);
 }
@@ -343,31 +341,14 @@ function playSfx(name, opts = {}) {
   }
 }
 
-// 두 번 칠 때마다 다음 화음으로, 연타가 쌓일수록 하나하나는 작게(시끄러워지지 않고 두꺼워짐), 1.5초 쉬면 첫 화음부터.
 var saintMode = false;
-let holyHit = 0, holyLast = 0;
-const holyRecent = [];
-function holyChord() {
-  if (!packFile('holy1')) return;
-  const now = performance.now();
-  if (now - holyLast > 1500) holyHit = 0;
-  holyLast = now;
-  while (holyRecent.length && now - holyRecent[0] > 1000) holyRecent.shift();
-  const stack = holyRecent.length; holyRecent.push(now);
-  const name = `holy${(Math.floor(holyHit / 2) % 4) + 1}`;
-  holyHit++;
-  const prev = lastSfx.get('buf:' + name); lastSfx.delete('buf:' + name);   // 같은 화음 두 번째 타격도 울리게
-  playBuf(name, .75 / Math.sqrt(1 + Math.min(stack, 3) * .25));
-  if (prev === undefined) {}
-}
 // ── 0.16.20: 합성 피격 음성 · 성녀 스킬음(코드로 만들어 가볍다) ──
-var hitVoiceOn = true, heroStyleNow = '';
+var hitVoiceOn = true;
 let lastHitVoice = 0;
 $('#hit-voice')?.addEventListener('change', e => parent.postMessage({ type:'hv-side-scroll:setting', key:'hitVoice', value:e.target.checked }, '*'));
-// [피격 03] 높고 짧은 미소녀풍 탄식(약 0.35초). 모브·서브컬처 캐릭터만, 설정에서 끌 수 있다.
+// [피격 03] 높고 짧은 미소녀풍 탄식(약 0.35초). 설정에서 끌 수 있다.
 function hitVoice03() {
   if (!hitVoiceOn || !soundEnabled || !audio || audio.state !== 'running') return;
-  if (!/^(mob|subculture)/.test(heroStyleNow)) return;
   const now = audio.currentTime;
   if (now - lastHitVoice < .55) return;
   lastHitVoice = now;

@@ -1,0 +1,15 @@
+{
+  "sprite": "S",
+  "arthropod": "M",
+  "avion": "M",
+  "beast": "M",
+  "celestial": "M",
+  "daimon": "M",
+  "elemental": "M",
+  "humanoid": "M",
+  "mechanoid": "M",
+  "reptilian": "M",
+  "undead": "M",
+  "dragonkin": "L",
+  "giant": "L"
+}

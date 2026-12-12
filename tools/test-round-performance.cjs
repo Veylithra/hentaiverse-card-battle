@@ -67,22 +67,12 @@ async function uiChecks(browser) {
   const html = JSON.parse(bundle.match(/const UI_DOCUMENT = (".*");/)[1]);
   await page.setContent(html);
   await page.evaluate(() => { soundEnabled=false; });
-  const sideRoot = card ? path.join(root, '..', 'hentaiverse-side-scroll') : root;
-  const heroFile = path.join(sideRoot,'dist/packs/hero/mob/fire-mage.json');
-  const frames = fs.existsSync(heroFile) ? json(heroFile) : [];
-  const monstersFile = path.join(sideRoot,'dist/packs/assets/monsters.json');
-  const cardPack = card ? json(path.join(root,'dist/packs/cardfx.json')) : null;
-  const monsterPack = fs.existsSync(monstersFile) ? json(monstersFile) : {};
-  const spriteArt = monsterPack['o-humanoid'] || '';
-  const art = (cardPack && Object.entries(cardPack).find(([key])=>key.startsWith('n-'))?.[1]) || monsterPack['ce-elite-konata'] || '';
-  await page.evaluate(({frames,art,spriteArt,cardPack}) => {
-    frames.forEach((src,i) => assets.set('test-frame-'+i,src));
-    assets.set('test-monster',spriteArt); assets.set('test-card',art);
-    if (cardPack) CARDFX = {...CARDFX,...cardPack};
-  }, {frames,art,spriteArt,cardPack});
+  const cardPack = json(path.join(root,'dist/packs/cardfx.json'));
+  const art = cardPack['n-elite-konata'];
+  await page.evaluate(pack => { CARDFX = {...CARDFX,...pack}; },cardPack);
   const state = {round:1,total:999,battleActive:true,soundEnabled:false,bgm:0,
-    player:{name:'PERFORMANCE TEST',job:'fire-mage',char:'fire-mage',style:'mob',frameKeys:frames.map((_,i) =>'test-frame-'+i),hp:{text:'1000',ratio:1},mp:{text:'1000',ratio:1},sp:{text:'100',ratio:1}},
-    monsters:Array.from({length:8},(_,i) =>({id:'mkey_'+(i+1),name:'Monster '+i,slot:String.fromCharCode(65+i),hp:100,portraitKey:'test-monster',cardKey:'test-card',rarity:'normal'}))};
+    player:{name:'PERFORMANCE TEST',job:'fire-mage',char:'fire-mage',hp:{text:'1000',ratio:1},mp:{text:'1000',ratio:1},sp:{text:'100',ratio:1}},
+    monsters:Array.from({length:8},(_,i) =>({id:'mkey_'+(i+1),name:'Monster '+i,slot:String.fromCharCode(65+i),hp:100,cardKey:'card-normal:humanoid',rarity:'normal'}))};
   await page.evaluate(st => applyState(st),state);
   await page.waitForTimeout(5500);
   const cdp = await page.context().newCDPSession(page);
@@ -130,13 +120,13 @@ async function uiChecks(browser) {
 
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
   report.cutin=[];
-  for(const mode of (card ? ['job','sprite','warning','warning'] : ['named','named'])) {
+  for(const mode of (card ? ['job','warning','warning'] : ['named','named'])) {
     const times=await page.evaluate(([mode,st,art]) => new Promise(resolve => {
       const deltas=[];let last=performance.now(),start=last;
       function tick(now) {deltas.push(now-last);last=now;if(now-start<1800)requestAnimationFrame(tick);else resolve(deltas);}
       if(mode==='named') namedIntro({...st.monsters[0],card:art});
       else if(mode==='warning') {warnedRound=-1;warnCutIn({...st.monsters[0],card:art});}
-      else {heroCardArt=mode==='job';cutinAt=-Infinity;cutIn('crit','fire');}
+      else {cutinAt=-Infinity;cutIn('crit','fire');}
       requestAnimationFrame(tick);
     }),[mode,state,art]);
     const sorted=[...times].sort((a,b)=>a-b);
@@ -147,7 +137,7 @@ async function uiChecks(browser) {
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
   for(const viewport of [{width:1600,height:900},{width:390,height:844}]) {
     await page.setViewportSize(viewport);
-    await page.evaluate(([card,st,art]) => {if(card){heroCardArt=true;cutinAt=-Infinity;cutIn('crit','fire');}else namedIntro({...st.monsters[0],card:art});},[card,state,art]);
+    await page.evaluate(([card,st,art]) => {if(card){cutinAt=-Infinity;cutIn('crit','fire');}else namedIntro({...st.monsters[0],card:art});},[card,state,art]);
     await page.waitForTimeout(350);
     assert.equal(await page.locator('.cutin,.named-intro').count(),1);
     if(process.env.HVS_PERF_SCREENSHOTS) await page.screenshot({path:path.join(process.env.HVS_PERF_SCREENSHOTS,(card?'tcg':'side')+'-cutin-'+viewport.width+'.png')});
@@ -164,11 +154,10 @@ async function integrationChecks(browser) {
   await page.route('**/*',route=>{
     const url=route.request().url();
     if(url==='http://hvs.test/')return route.fulfill({body:'<!doctype html><html><body></body></html>',contentType:'text/html'});
-    const pack=url.match(/githubusercontent\.com\/Veylithra\/(hentaiverse-[\w-]+)\/main\/dist\/(packs\/[^?]+)/);
+    const pack=url.match(/githubusercontent\.com\/Veylithra\/hentaiverse-card-battle\/main\/((?:dist\/packs|assets)\/[^?]+)/);
     if(pack){
-      const repo=pack[1]===(card?'hentaiverse-card-battle':'hentaiverse-side-scroll')?root:path.join(root,'..',pack[1]);
-      const file=path.join(repo,'dist',pack[2]);
-      if(fs.existsSync(file))return route.fulfill({body:fs.readFileSync(file),contentType:'application/json',headers:{'access-control-allow-origin':'*'}});
+      const file=path.join(root,pack[1]);
+      if(fs.existsSync(file))return route.fulfill({body:fs.readFileSync(file),headers:{'access-control-allow-origin':'*'}});
     }
     return route.abort();
   });

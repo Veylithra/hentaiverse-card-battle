@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.HVS_PLAYWRIGHT||'playwright');
 const root=path.resolve(__dirname,'..'),entry=fs.readdirSync(path.join(root,'src')).find(x=>x.endsWith('.user.js'));
-const card=entry.includes('Card-Battle'),side=card?path.join(root,'..','hentaiverse-side-scroll'):root;
+const card=entry.includes('Card-Battle');
 const bundle=fs.readFileSync(process.env.HVS_PERF_BUNDLE||path.join(root,'dist',entry),'utf8');
 const baseline=process.argv.includes('--baseline'),report={version:bundle.match(/@version\s+(\S+)/)[1],liveBattle:false,baseline,cases:[]};
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
@@ -17,18 +17,15 @@ const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
    html=html.replace('init, setLevel, get level()',"probe:()=>({rings:parts.filter(p=>p.type==='ring').length,particles:parts.length}), init, setLevel, get level()");
    assert(html.includes('probe:()=>'),'Expected shared FX module');
    await page.setContent(html);
-   const frames=json(path.join(side,'dist/packs/hero/mob/fire-mage.json'));
-   const mon=json(path.join(side,'dist/packs/assets/monsters.json'));
-   const cardPack=card?json(path.join(root,'dist/packs/cardfx.json')):null;
-   const art=card?Object.entries(cardPack).find(([k])=>k.startsWith('n-'))[1]:mon['ce-elite-konata'];
+   const cardPack=json(path.join(root,'dist/packs/cardfx.json'));
    const state={round:1,total:999,battleActive:true,soundEnabled:false,bgm:0,
-    player:{name:'AOE TEST',job:'fire-mage',char:'fire-mage',style:'mob',frameKeys:frames.map((_,i)=>'aoe-frame-'+i),hp:{text:'1000',ratio:1},mp:{text:'1000',ratio:1},sp:{text:'100',ratio:1}},
-    monsters:Array.from({length:8},(_,i)=>({id:'mkey_'+(i+1),name:'Monster '+i,slot:String.fromCharCode(65+i),hp:100,portraitKey:'aoe-monster',cardKey:'aoe-card',rarity:'normal'}))};
-   await page.evaluate(({frames,art,spriteArt,cardPack,state,card})=>{
-    soundEnabled=false;frames.forEach((s,i)=>assets.set('aoe-frame-'+i,s));assets.set('aoe-monster',spriteArt);assets.set('aoe-card',art);
-    if(cardPack)CARDFX={...CARDFX,...cardPack};
-    applyState(state);if(card)cutinOn=false;
-   },{frames,art,spriteArt:mon['o-humanoid'],cardPack,state,card});
+    player:{name:'AOE TEST',job:'fire-mage',char:'fire-mage',hp:{text:'1000',ratio:1},mp:{text:'1000',ratio:1},sp:{text:'100',ratio:1}},
+    monsters:Array.from({length:8},(_,i)=>({id:'mkey_'+(i+1),name:'Monster '+i,slot:String.fromCharCode(65+i),hp:100,cardKey:'card-normal:humanoid',rarity:'normal'}))};
+   await page.evaluate(({cardPack,state})=>{
+    soundEnabled=false;
+    CARDFX={...CARDFX,...cardPack};
+    applyState(state);cutinOn=false;
+   },{cardPack,state});
    await page.waitForTimeout(5500);
    const cdp=await page.context().newCDPSession(page);await cdp.send('Performance.enable');await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
    for(const level of baseline||process.argv.includes('--quick')?[2]:[0,1,2])for(const element of process.argv.includes('--quick')?['phys','fire']:['phys','fire','holy','dark']){
