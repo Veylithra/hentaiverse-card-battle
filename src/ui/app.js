@@ -7,7 +7,7 @@ const banner = $('#banner');
 const result = $('#result');
 const BGM = (() => { try { return __HVS_BGM__; } catch { return {}; } })();
 const SOUND_PACKS = (() => { try { return __HVS_SOUNDS__; } catch { return {}; } })();
-let CARDFX = {};
+let CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
 const realSrc = v => (typeof v === 'string' && v.length > 8 ? v : '');   // 'x'는 '카드배틀 전용 그림으로 대체'라는 표시
 const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
 const restart = (el, cls, ms) => {
@@ -130,7 +130,7 @@ function drawCard(el) {
 function toGrave(el) {
   if (lowFx()) return;
   const c = centerOf(el), g = pileCenter('.grave .pile-cards');
-  const ghost = el.cloneNode(true); ghost.classList.remove('target', 'flying', 'drawing');
+  const ghost = el.cloneNode(true); ghost.classList.remove('target', 'hit', 'hitc', 'freeze', 'shatter', 'flying', 'drawing');
   ghost.classList.add('ghost'); ghost.style.cssText = `left:${c.x - c.w / 2}px;top:${c.y - c.h / 2}px;width:${c.w}px;height:${c.h}px;--cw:${c.w}px`;
   app.append(ghost);
   const a = ghost.animate([
@@ -554,13 +554,13 @@ function applyState(state) {
   if (round && round !== lastRound) {
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
-    lastRound = round; combo = 0; roundLoot = []; FXP.clearTransient(); $('#loot')?.replaceChildren();
+    lastRound = round; combo = 0; roundLoot = []; FXP.clearTransient(); FXP.clearDecals(); $('#loot')?.replaceChildren();
     cancelAnimationFrame(hudFrame); hudFrame = 0; pendingFeed = ''; pendingCombo = 0;
     clearTimeout(comboHide); $('#combo').className = '';
     $('#damage-layer').replaceChildren();
     discardCards();
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
-    app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
+    fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
   }
   renderFoes(state.monsters || []);
   // 결과창
@@ -578,14 +578,40 @@ function applyState(state) {
 }
 
 
-FXP.init({ textures:__HVS_IMPACT_ART__, root:app, card:true, local:centerOf, ambientHost:$('#room'), zoomEls:()=>[foesEl]});
+// 타격점에 그림과 파편을 겹치고, 맞은 카드에만 히트스톱을 적용한다.
+const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; app.append(fxLayer);
+// 연출 강화 모듈(fxplus.js): 강도는 설정의 '연출'(낮음·보통·높음)
+FXP.init({ root: app, local: el => centerOf(el), ambientHost: $('#room'), decalAfter: app.querySelector('.table'), zoomEls: () => [foesEl] });
 FXP.setLevel(matchMedia('(pointer: coarse)').matches ? 1 : 2);
-const ELEM_COLOR = FXP.colors;
+const ELEM_COLOR = { phys:['#fff6d8','#ffd36a'], fire:['#fff1a8','#ff6a2a'], cold:['#e9fbff','#6fd3ff'], elec:['#f6eaff','#a77bff'], wind:['#eaffef','#4fe38f'], holy:['#fffbe6','#ffd45a'], dark:['#f0d9ff','#8a3cff'], heal:['#eafff2','#4fe38f'], blood:['#ffd9d9','#ff3b4e'] };
+const ELEM_FX = { phys:'slash', fire:'fire', cold:'cold', elec:'elec', wind:'wind', holy:'holy', dark:'dark' };
 const lowFx = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // app 좌표(디자인 px)로 요소의 가운데
 function centerOf(el) {
   const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(), s = a.width / app.offsetWidth || 1;
   return { x: (r.left + r.width / 2 - a.left) / s, y: (r.top + r.height / 2 - a.top) / s, w: r.width / s, h: r.height / s };
+}
+function sprite(name, at, size, { rot = 0, dur = 520, cls = '', hue = 0 } = {}) {
+  const src = CARDFX[name]; if (!src) return null;
+  const im = document.createElement('img'); im.src = src; im.alt = ''; im.className = `fxs ${cls}`;
+  im.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--r:${rot}deg;animation-duration:${dur}ms;${hue ? `filter:hue-rotate(${hue}deg)` : ''}`;
+  fxLayer.append(im); setTimeout(() => im.remove(), dur + 40); return im;
+}
+function sparks(at, n, colors, { speed = 160, size = 7, life = 520, gravity = 0, shard = false } = {}) {
+  if (lowFx()) n = Math.ceil(n / 3);
+  // 한꺼번에 너무 많으면(광역·연타) 새 불꽃을 줄인다: 휴대폰에서 DOM 조각이 쌓여 느려지지 않게
+  const busy = fxLayer.childElementCount; if (busy > 160) return; if (busy > 90) n = Math.ceil(n / 2);
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'); p.className = shard ? 'shard' : 'spark';
+    const a = Math.random() * Math.PI * 2, v = speed * (.45 + Math.random() * .75);
+    const dx = Math.cos(a) * v, dy = Math.sin(a) * v + gravity;
+    const sz = size * (.5 + Math.random());
+    p.style.cssText = `left:${at.x}px;top:${at.y}px;width:${shard ? sz * 1.6 : sz}px;height:${shard ? sz * 2.2 : sz}px;--dx:${dx}px;--dy:${dy}px;--rot:${(Math.random() * 720 - 360) | 0}deg;--c1:${colors[0]};--c2:${colors[1]};animation-duration:${life * (.7 + Math.random() * .5)}ms`;
+    fxLayer.append(p); setTimeout(() => p.remove(), life * 1.25);
+  }
+}
+function ring(at, size, color, dur = 420) {
+  return FXP.ring(at, size * .1, size * .5, color, dur / 1000, 3);
 }
 function shake(power = 1) {
   if (lowFx()) return;
@@ -594,37 +620,81 @@ function shake(power = 1) {
   restart(app, 'shake', 190);
 }
 
+// 히트스톱: 맞은 카드를 잠깐 멈춘 뒤 튕겨 나가게
+function hitstop(el, ms, crit) {
+  // Never postpone the release of an active hit-stop or let an old timer clear a later hit.
+  if (el.classList.contains('freeze')) { el._freezeCrit ||= crit; return; }
+  clearTimeout(el._hitRelease);
+  el._freezeCrit = crit;
+  el.classList.remove('hit', 'hitc');
+  el.style.setProperty('--kx', `${(Math.random() * 2 - 1) * (crit ? 16 : 9)}px`);
+  el.style.setProperty('--kr', `${(Math.random() * 2 - 1) * (crit ? 7 : 4)}deg`);
+  el.classList.add('freeze');
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    el.classList.remove('freeze'); el.classList.add(el._freezeCrit ? 'hitc' : 'hit');
+    el._hitRelease = setTimeout(() => el.classList.remove('hit', 'hitc'), 420);
+  }, ms);
+}
 function hitFx(el, event) {
-  const elem = ELEM_COLOR[event.element] ? event.element : 'phys';
-  const crit = Boolean(event.critical), now = performance.now();
+  const c = FXP.hitBox(el, cards.values()), elem = Object.prototype.hasOwnProperty.call(ELEM_FX, event.element) ? event.element : 'phys', col = ELEM_COLOR[elem];
+  const crit = Boolean(event.critical), big = c.w * 1.38;
+  // Only merge duplicate artwork on the same card within a short burst.
+  const now = performance.now();
   if (el._elem === elem && now - el._paintAt < 65 && (!crit || el._paintCrit)) return;
-  el._elem = elem; el._paintAt = now; el._paintCrit = crit;
-  const c = FXP.hitBox(el, cards.values());
-  FXP.hit({el:el.querySelector('.frame'), at:{...c,y:c.y-c.h*.06}, elem, crit, amount:event.amount});
-  if (crit) { cutIn('crit', elem); shake(1.4); }
+  el._paintAt = now; el._paintCrit = crit;
+  const accent = FXP.detail('accent', c);
+  hitstop(el, crit ? 90 : 45, crit);
+  el._elem = elem;
+  FXP.hit({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem, crit, amount: event.amount });
+  const at = { x: c.x, y: c.y - c.h * .06 };
+  if (elem === 'phys') sprite(Math.random() < .5 || !CARDFX.cross ? 'slash' : 'cross', at, big, { rot: (Math.random() * 40 - 20) | 0, dur: 380, cls: 'cut' });
+  else sprite(ELEM_FX[elem], at, big * 1.05, { rot: (Math.random() * 30 - 15) | 0, dur: 560 });
+  if (accent) sprite('spark', at, big * .8, { rot: (Math.random() * 90) | 0, dur: 300, cls: 'pop' });
+  sparks(at, accent ? (crit ? 19 : 10) : 2, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
+  ring(at, c.w * (crit ? 1.9 : 1.3), col[1], crit ? 520 : 380);
+  if (crit) {
+    cutIn('crit', elem);
+    if (accent) sprite('crit', at, big * 1.36, { dur: 580, cls: 'boom' });
+    shake(2.2);
+  } else shake(event.amount > 5000 ? 1.2 : .6);
 }
 function killFx(el, last = false) {
-  FXP.kill({at:centerOf(el),elem:el._elem || 'phys',last});
-  shake(1.3);
+  const c = centerOf(el);
+  FXP.kill({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem: el._elem || 'phys', last });
+  sprite('shatter', c, c.w * 2.1, { dur: 800, cls: 'boom' });
+  sparks(c, FXP.detail('accent', c) ? 18 : 2, ['#fff4c8', '#d9a441'], { speed: 230, size: 10, life: 900, gravity: 120, shard: true });
+  ring(c, c.w * 2.2, '#ffd36a', 600); shake(1.6);
+  el.classList.add('shatter'); setTimeout(() => el.classList.remove('shatter'), 700);
 }
 function hurtFx(att, amount, crit) {
   const hc = $('#hero-card'), c = centerOf(hc);
   if (att) {
     const a = centerOf(att);
-    att.style.setProperty('--lx', ((c.x-a.x)*.18)+'px');
-    att.style.setProperty('--ly', ((c.y-a.y)*.18)+'px');
+    att.style.setProperty('--lx', `${(c.x - a.x) * .18}px`); att.style.setProperty('--ly', `${(c.y - a.y) * .18}px`);
     restart(att, 'strike', 380);
   }
   cardLater(() => {
-    FXP.hit({el:hc.querySelector('.frame'),at:centerOf(hc),elem:'blood',crit,amount});
-    damageOn(hc,amount,crit,'taken');
+    restart(hc, 'hurt', 380);
+    damageOn(hc, amount, crit, 'taken');
     playBuf('monsterHit', .7); hitVoice03();
-    shake(crit ? 1.6 : .8);
+    sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
+    sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
+    shake(crit ? 2 : 1);   // 0.8.4: 맞을 때 화면 전체가 붉게 번쩍이던 것 제거
   }, att ? 150 : 0);
 }
 function castFx(element) {
-  const c = centerOf($('#hero-card'));
-  FXP.cast({...c, y:c.y+c.h*.32},element);
+  const hc = $('#hero-card'), c = centerOf(hc), col = ELEM_COLOR[element] || ELEM_COLOR.phys;
+  if (!FXP.detail('cast', c)) return;
+  const mc = document.createElement('i'); mc.className = 'circle';
+  mc.style.cssText = `left:${c.x}px;top:${c.y + c.h * .38}px;width:${c.w * 1.8}px;height:${c.w * .7}px;--c:${col[1]}`;
+  fxLayer.append(mc); setTimeout(() => mc.remove(), 900);
+  sparks({ x: c.x, y: c.y + c.h * .3 }, 12, col, { speed: 90, size: 5, life: 800, gravity: -160 });
+}
+function healFx() {
+  const hc = $('#hero-card'), c = centerOf(hc);
+  sprite('heal', c, c.w * 1.8, { dur: 900, cls: 'rise' });
+  sparks(c, 14, ELEM_COLOR.heal, { speed: 70, size: 6, life: 1000, gravity: -140 });
 }
 
 // ── 컷인: 스킬·치명타 때 직업 카드를 크게 표시 ──
@@ -731,7 +801,7 @@ function onEvent(event) {
     return;
   }
   if (event.kind === 'item') {
-    playBuf(event.item === 'scroll' ? 'scroll' : 'potion', .7); castFx(event.item === 'scroll' ? 'holy' : 'heal');
+    playBuf(event.item === 'scroll' ? 'scroll' : 'potion', .7); healFx();
     log(event.item === 'scroll' ? '📜' : '⚗', `${esc(event.name || (event.item === 'scroll' ? '스크롤' : '포션'))} 사용`, 'heal');
     return;
   }
@@ -743,8 +813,6 @@ function onEvent(event) {
     showReward(r, event);
   }
 }
-
-
 // ── 버튼 연결(횡스크롤과 같은 메시지) ──
 document.querySelectorAll('.act[data-cmd]').forEach(b => b.addEventListener('click', () => post('command', { key: b.dataset.cmd })));
 $('#jpx-main').addEventListener('click', () => post('jpx-toggle'));
