@@ -631,6 +631,11 @@ function hitFx(el, event) {
   FXP.hit({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem, crit, amount: event.amount });
   const at = { x: c.x, y: c.y - c.h * .06 };
   if (elem === 'phys') sprite(Math.random() < .5 || !CARDFX.cross ? 'slash' : 'cross', at, big, { rot: (Math.random() * 40 - 20) | 0, dur: 380, cls: 'cut' });
+  else if (elem === 'holy' && !lowFx()) {
+    // 원화의 십자 중심은 높이의 1/3 지점에 있다.
+    const size = big * (crit ? 1.35 : 1.19);
+    sprite('holy', { x: at.x, y: at.y + size / 6 }, size, { dur: crit ? 660 : 580 });
+  }
   else sprite(ELEM_FX[elem], at, big * 1.05, { rot: (Math.random() * 30 - 15) | 0, dur: 560 });
   if (accent) sprite('spark', at, big * .8, { rot: (Math.random() * 90) | 0, dur: 300, cls: 'pop' });
   sparks(at, accent ? (crit ? 19 : 10) : 2, col, { speed: crit ? 260 : 170, size: crit ? 9 : 7, gravity: 40 });
