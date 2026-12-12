@@ -412,3 +412,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .reward.deal{animation:deal .5s cubic-bezier(.2,.9,.3,1.2) both}
 @keyframes deal{0%{opacity:0;transform:translateY(40px) rotate(-12deg) scale(.7)}100%{opacity:1;transform:none}}
 .pv #result-loot .reward{width:70px;height:98px}
+
+/* 컷인: 직업 일러스트를 띠 높이에 맞춰 크게 잘라 상반신만(얼굴~가슴) */
+.ci-card{position:absolute;left:14%;top:0;height:100%;width:22%;object-fit:cover;object-position:50% 20%;
+  clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);transform:rotate(7deg) scale(1.15);transform-origin:50% 50%;
+  filter:drop-shadow(0 0 18px var(--c2));animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
+.ci-band::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 transparent}
+.pv .ci-card{left:2%;width:52%}

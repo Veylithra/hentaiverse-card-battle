@@ -458,13 +458,18 @@ let cutinAt = 0;
 const ELEM_NAME = { fire:'FIRE', cold:'FROST', elec:'THUNDER', wind:'GALE', holy:'HOLY', dark:'DARK', phys:'SKILL' };
 function cutIn(kind, element = 'phys') {
   const now = performance.now();
-  if (!cutinOn || lowFx() || now - cutinAt < 3500 || !heroKeys.length) return;
+  const jobArt = heroCardArt && realSrc(CARDFX[`j-${heroJob}`]);
+  if (!cutinOn || lowFx() || now - cutinAt < 3500 || (!heroKeys.length && !jobArt)) return;
   cutinAt = now;
   const col = ELEM_COLOR[element] || ELEM_COLOR.phys, f2 = heroSrc(2), f0 = heroSrc(0);
   const el = document.createElement('div'); el.className = `cutin ${kind}`;
   el.style.setProperty('--c1', col[0]); el.style.setProperty('--c2', kind === 'crit' ? '#ffb02e' : col[1]);
   el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><img class="ci-hero" alt=""><img class="ci-hero idle" alt=""><b class="ci-word">${kind === 'crit' ? 'CRITICAL!' : (ELEM_NAME[element] || 'SKILL') + '!'}</b><span class="ci-name">${esc($('#hero-name').textContent)}</span></div>`;
   const [img, idle] = el.querySelectorAll('img'), band = el.querySelector('.ci-band');
+  if (jobArt) {   // 새 직업 일러스트로 컷인(설정에서 직업 일러스트를 끄면 예전 6프레임 캐릭터)
+    img.src = jobArt; img.className = 'ci-card'; idle.remove();
+    app.append(el); setTimeout(() => el.remove(), 1000); return;
+  }
   img.src = f2 || f0; idle.src = f0 || f2;
   app.append(el);
   placeUpperBody(img, band, f2 || f0); placeUpperBody(idle, band, f2 || f0);
