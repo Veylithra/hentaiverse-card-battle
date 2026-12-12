@@ -1,0 +1,94 @@
+{
+  "program": "HentaiVerse-Card-Battle.user.js",
+  "version": "0.8.8",
+  "scenario": "100 rapid rounds; 8 foes; real cached artwork; 30000 native log rows",
+  "liveBattle": false,
+  "nativeLog": [
+    {
+      "rows": 100,
+      "timings": {
+        "readRound": 0.125,
+        "style": 0.115,
+        "scanJpxText": 0.075
+      },
+      "visits": 640,
+      "round": {
+        "round": 9,
+        "total": 999
+      },
+      "recent": 100
+    },
+    {
+      "rows": 30000,
+      "timings": {
+        "readRound": 0.06,
+        "style": 0.2,
+        "scanJpxText": 0.045
+      },
+      "visits": 640,
+      "round": {
+        "round": 9,
+        "total": 999
+      },
+      "recent": 100
+    }
+  ],
+  "rounds": {
+    "before": {
+      "nodes": 660,
+      "listeners": 74,
+      "heapMB": 4.78,
+      "dom": 310,
+      "animations": 0
+    },
+    "after": {
+      "nodes": 714,
+      "listeners": 74,
+      "heapMB": 5.04,
+      "dom": 337,
+      "animations": 0
+    }
+  },
+  "cutin": [
+    {
+      "mode": "job",
+      "attempt": 1,
+      "cpuThrottle": 4,
+      "frames": 110,
+      "maxMs": 16.8,
+      "p95Ms": 16.7
+    },
+    {
+      "mode": "sprite",
+      "attempt": 1,
+      "cpuThrottle": 4,
+      "frames": 104,
+      "maxMs": 66.6,
+      "p95Ms": 16.8
+    },
+    {
+      "mode": "warning",
+      "attempt": 1,
+      "cpuThrottle": 4,
+      "frames": 104,
+      "maxMs": 100,
+      "p95Ms": 16.8
+    },
+    {
+      "mode": "warning",
+      "attempt": 2,
+      "cpuThrottle": 4,
+      "frames": 109,
+      "maxMs": 17,
+      "p95Ms": 16.8
+    }
+  ],
+  "pageErrors": [],
+  "integration": {
+    "idleWindowMs": 2000,
+    "idleSyncCalls": 1,
+    "nativeModeChange": true,
+    "nativeStyleChange": true,
+    "pageErrors": []
+  }
+}

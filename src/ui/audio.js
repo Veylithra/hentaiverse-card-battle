@@ -9,6 +9,7 @@ function unlockAudio() {
   if (audio.state === 'suspended') audio.resume().then(updateSoundHint).catch(() => {});
   updateSoundHint();
   warmPack();
+  prepareReverb();
 }
 setTimeout(warmSounds, 400); // 화면이 열리면 쉬는 시간에 효과음 데이터를 하나씩 만든다
 function updateSoundHint() {
@@ -189,14 +190,32 @@ function buildBank() {
   };
 }
 // 공간감: 짧은 잔향 하나를 모든 효과음이 함께 쓴다(노드 1개)
-let verb = null;
-function reverb() {
-  if (verb) return verb;
-  const len = Math.round(audio.sampleRate * .7), ir = audio.createBuffer(2, len, audio.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < len; i++) { l += .25 * ((Math.random() * 2 - 1) - l); d[i] = l * Math.pow(1 - i / len, 3); } }
-  const conv = audio.createConvolver(); conv.buffer = ir;
-  verb = audio.createGain(); verb.gain.value = .15; verb.connect(conv).connect(master());
-  return verb;
+// Build the stereo impulse in small idle slices. Never make the first hit wait.
+let verb = null, preparingVerb = null;
+function prepareReverb() {
+  const ctx = audio;
+  if (!ctx || !soundEnabled || verb?.context === ctx || preparingVerb === ctx) return;
+  preparingVerb = ctx;
+  const schedule = fn => window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 160 }) : setTimeout(fn, 12);
+  const len = Math.round(ctx.sampleRate * .7);
+  let ir, channel = 0, index = 0, low = 0;
+  function step() {
+    if (ctx !== audio || ctx.state === 'closed') return;
+    ir ||= ctx.createBuffer(2, len, ctx.sampleRate);
+    const data = ir.getChannelData(channel), end = Math.min(len, index + 3072);
+    for (; index < end; index++) {
+      low += .25 * (Math.random() * 2 - 1 - low);
+      const t = 1 - index / len;
+      data[index] = low * t * t * t;
+    }
+    if (index === len) { index = 0; low = 0; channel++; }
+    if (channel < 2) { schedule(step); return; }
+    const conv = ctx.createConvolver(); conv.buffer = ir;
+    const send = ctx.createGain(); send.gain.value = .15;
+    send.connect(conv).connect(master());
+    verb = send; preparingVerb = null;
+  }
+  schedule(step);
 }
 // 소리는 처음 쓸 때 하나씩 만들고, 남은 것은 쉬는 시간에 하나씩 미리 만든다(라운드 시작 순간 렉 방지)
 const pcm = {};
@@ -252,16 +271,19 @@ const TONAL = new Set(['potion', 'scroll', 'voiceAh', 'voiceUt', 'voiceIta', 'vo
 let castVoice = null;
 function playBuf(name, vol = .8, rate = 1) {
   if (!soundEnabled || !audio || audio.state !== 'running') return;
-  const buf = sound(name); if (!buf || voices >= 8) return;
+  if (voices >= 8) return;
   const now = audio.currentTime, isCast = name.startsWith('cast');
   const gap = isCast ? .25 : name.startsWith('voice') ? .5 : TONAL.has(name) ? .09 : .035;
   if (now - (lastSfx.get('buf:' + name) ?? -1) < gap) return;
+  const buf = sound(name); if (!buf) return;
   lastSfx.set('buf:' + name, now);
   if (isCast && castVoice) { try { castVoice.g.gain.cancelScheduledValues(now); castVoice.g.gain.setTargetAtTime(0, now, .04); castVoice.src.stop(now + .2); } catch (_) {} }
   const src = audio.createBufferSource(), g = audio.createGain();
   src.buffer = buf; src.playbackRate.value = name.startsWith('voice') ? rate * (.97 + Math.random() * .06) : TONAL.has(name) ? rate : rate * (.96 + Math.random() * .08);
   g.gain.value = vol * packVolume(name) / Math.sqrt(1 + voices * .35);
-  src.connect(g); g.connect(master()); g.connect(reverb()); voices++;
+  src.connect(g); g.connect(master());
+  if (verb) g.connect(verb); else prepareReverb();
+  voices++;
   src.onended = () => { voices--; g.disconnect(); if (castVoice?.src === src) castVoice = null; };
   if (isCast) castVoice = { src, g };
   src.start(now);

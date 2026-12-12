@@ -38,6 +38,7 @@ for L in ko en ja zh-CN zh-TW; do HVS_LANG=$L node tools/build.cjs; done
 
 ## 바뀐 점
 
+- **0.8.8** · 같은 프레임의 콤보와 전투 안내를 한 번에 표시하고 피격 동작의 중복 예약을 줄였습니다. 첫 타격음의 잔향을 미리 나눠 준비합니다. 준비 중에는 원음부터 재생합니다. 같은 대상에 겹치는 타격 연출을 줄이고 화면 좌표를 프레임마다 공유합니다. [연타 검사 결과](docs/hit-notes-0.8.8.md)
 - 0.8.7: 광역·연타 때 겹치던 원형 타격 이펙트를 공통 캔버스 고리로 통합했습니다. 동시 고리는 연출 강도별 1/2/3개로 제한하고, 같은 위치의 고리는 중복 생성하지 않습니다. 시전 마법진은 최대 2개, 큰 타격의 균열·환경 입자는 짧은 구간에서 최대 2회로 묶습니다. 겹치는 큰 폭발·광택·장식 입자도 대표 대상에만 표시하며, 모든 대상의 피해 숫자·주요 속성 효과·작은 입자·개별 피격 동작과 기존 컷인 시간은 유지합니다. RAF 타임스탬프가 앞서는 경우 음수 시간 간격 때문에 원형 렌더링이 중단되던 예외도 방지합니다.
 
 - 0.8.6: 캐릭터 스킬·치명타 컷인을 0.7초, 네임드 WARNING 컷인을 1초로 조정했습니다. 띠·초상·문구·공격/대기 프레임 전환과 제거 시간을 함께 맞췄습니다.
@@ -66,4 +67,4 @@ Node.js와 Playwright를 설치한 개발 환경에서 `node tools/test-round-pe
 
 ## 광역 타격 검사
 
-`node tools/test-fx-budget.cjs`로 고리 제한·프레임 시간 역전을, `node tools/test-multitarget-fx.cjs docs/multitarget-0.8.7.json`으로 8대상 연속 타격과 라운드 정리를 검사합니다. Playwright 경로는 기존 성능 검사와 같은 환경 변수를 사용합니다. [검증 기록](docs/multitarget-notes-0.8.7.md).
+`node tools/test-fx-budget.cjs`로 고리 제한·프레임 시간 역전을, `node tools/test-multitarget-fx.cjs docs/multitarget-0.8.8.json`으로 8대상 연속 타격과 라운드 정리를 검사합니다. Playwright 경로는 기존 성능 검사와 같은 환경 변수를 사용합니다. [검증 기록](docs/hit-notes-0.8.8.md).

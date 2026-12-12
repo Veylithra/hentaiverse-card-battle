@@ -13,7 +13,14 @@ const FX = (() => { try { return __HVS_FX__; } catch { return {}; } })();
 let CARDFX = (() => { try { return __HVS_CARDFX__; } catch { return {}; } })();
 const realSrc = v => (typeof v === 'string' && v.length > 8 ? v : '');   // 'x'는 '카드배틀 전용 그림으로 대체'라는 표시
 const setText = (el, value) => { const text = String(value); if (el && el.textContent !== text) el.textContent = text; };
-const restart = (el, cls, ms) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+const restart = (el, cls, ms) => {
+  if (!el) return;
+  const timers = el._fxTimers ||= new Map();
+  clearTimeout(timers.get(cls));
+  if (el.classList.contains(cls)) { el.classList.remove(cls); void el.offsetWidth; }
+  el.classList.add(cls);
+  timers.set(cls, setTimeout(() => { el.classList.remove(cls); timers.delete(cls); }, ms));
+};
 /*@FXPLUS@*/
 const fmt = v => Number(String(v || 0).replace(/,/g, '')).toLocaleString('ko-KR');
 const post = (type, extra = {}) => parent.postMessage({ type: `hv-side-scroll:${type}`, ...extra }, '*');
@@ -44,7 +51,21 @@ function log(icon, html, cls = '') {
   while (ol.children.length > LOG_MAX) ol.lastChild.remove();
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
-function feed(html) { const f = $('#feed'); $('#feed-text').innerHTML = html; restart(f, 'pop', 400); }
+// The HUD only shows the most recent line and count. Keep every log and damage event.
+let hudFrame = 0, pendingFeed = '', pendingCombo = 0;
+function flushHud() {
+  hudFrame = 0;
+  if (pendingFeed) {
+    $('#feed-text').innerHTML = pendingFeed;
+    restart($('#feed'), 'pop', 400);
+    pendingFeed = '';
+  }
+  if (pendingCombo) { showCombo(pendingCombo); pendingCombo = 0; }
+}
+function feed(html) {
+  pendingFeed = html;
+  if (!hudFrame) hudFrame = requestAnimationFrame(flushHud);
+}
 function showBanner(text) { banner.textContent = text; restart(banner, 'show', 1450); }
 
 // ── 콤보: 1.6초 안에 연달아 때리면 올라간다 ──
@@ -439,6 +460,9 @@ function applyState(state) {
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
     lastRound = round; combo = 0; roundLoot = []; FXP.clearTransient(); FXP.clearDecals(); $('#loot')?.replaceChildren();
+    cancelAnimationFrame(hudFrame); hudFrame = 0; pendingFeed = ''; pendingCombo = 0;
+    clearTimeout(comboHide); $('#combo').className = '';
+    $('#hero-card').querySelectorAll('.dmg').forEach(n => n.remove());
     discardCards();
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
     fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
@@ -503,15 +527,27 @@ function shake(power = 1) {
 
 // 히트스톱: 맞은 카드를 잠깐 멈춘 뒤 튕겨 나가게
 function hitstop(el, ms, crit) {
-  el.classList.remove('hit', 'hitc'); void el.offsetWidth;
+  // Never postpone the release of an active hit-stop or let an old timer clear a later hit.
+  if (el.classList.contains('freeze')) { el._freezeCrit ||= crit; return; }
+  clearTimeout(el._hitRelease);
+  el._freezeCrit = crit;
+  el.classList.remove('hit', 'hitc');
   el.style.setProperty('--kx', `${(Math.random() * 2 - 1) * (crit ? 16 : 9)}px`);
   el.style.setProperty('--kr', `${(Math.random() * 2 - 1) * (crit ? 7 : 4)}deg`);
   el.classList.add('freeze');
-  setTimeout(() => { el.classList.remove('freeze'); el.classList.add(crit ? 'hitc' : 'hit'); setTimeout(() => el.classList.remove('hit', 'hitc'), 420); }, ms);
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    el.classList.remove('freeze'); el.classList.add(el._freezeCrit ? 'hitc' : 'hit');
+    el._hitRelease = setTimeout(() => el.classList.remove('hit', 'hitc'), 420);
+  }, ms);
 }
 function hitFx(el, event) {
-  const c = centerOf(el), elem = ELEM_FX[event.element] ? event.element : 'phys', col = ELEM_COLOR[elem];
+  const c = FXP.hitBox(el, cards.values()), elem = ELEM_FX[event.element] ? event.element : 'phys', col = ELEM_COLOR[elem];
   const crit = Boolean(event.critical), big = c.w * 1.55;
+  // Only merge duplicate artwork on the same card within a short burst.
+  const now = performance.now();
+  if (el._elem === elem && now - el._paintAt < 65 && (!crit || el._paintCrit)) return;
+  el._paintAt = now; el._paintCrit = crit;
   const accent = FXP.detail('accent', c);
   hitstop(el, crit ? 90 : 45, crit);
   el._elem = elem;
@@ -543,7 +579,7 @@ function hurtFx(att, amount, crit) {
     att.style.setProperty('--lx', `${(c.x - a.x) * .18}px`); att.style.setProperty('--ly', `${(c.y - a.y) * .18}px`);
     restart(att, 'strike', 380);
   }
-  setTimeout(() => {
+  cardLater(() => {
     restart(hc, 'hurt', 380); heroPose('hit', 380);
     sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
     sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
@@ -697,7 +733,7 @@ function onEvent(event) {
     hitFx(el, event);
     damageOn(el, event.amount, event.critical);
     hitSound(event.element, event.critical, event.action === 'normal');
-    const c = bumpCombo(), nm = esc(nameOf(event.id)); showCombo(c);
+    const c = bumpCombo(), nm = esc(nameOf(event.id)); pendingCombo = c;
     feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}${c > 1 ? ` · <em>${c} COMBO!</em>` : ''}`);
     log(event.critical ? '✸' : '⚔', `${nm}에게 <b>${fmt(event.amount)}</b> 피해`);
     if (c > 2 && c % 3 === 0) log('✦', `${c} COMBO!`, 'gold');
@@ -706,7 +742,7 @@ function onEvent(event) {
   if (event.kind === 'player-hit') {
     const att = cards.get(event.attackerId);
     hurtFx(att, event.amount, event.critical);
-    setTimeout(() => damageOn(hc, event.amount, event.critical, 'taken'), att ? 150 : 0);
+    cardLater(() => damageOn(hc, event.amount, event.critical, 'taken'), att ? 150 : 0);
     playBuf('monsterHit', .7); hitVoice03();
     feed(`${att ? `<em>${esc(nameOf(event.attackerId))}</em>의 공격 · ` : ''}${fmt(event.amount)} 피해를 받음`);
     log('🛡', `${att ? esc(nameOf(event.attackerId)) + '에게 ' : ''}<b>${fmt(event.amount)}</b> 피격`);
