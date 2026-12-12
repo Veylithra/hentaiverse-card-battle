@@ -66,8 +66,9 @@ function feed(html) {
 function showBanner(text) { banner.textContent = text; restart(banner, 'show', 1450); }
 
 // ── 콤보: 1.6초 안에 연달아 때리면 올라간다 ──
+const COMBO_WINDOW = 1600;
 let combo = 0, comboAt = 0;
-function bumpCombo() { const now = performance.now(); combo = now - comboAt < 1600 ? combo + 1 : 1; comboAt = now; return combo; }
+function bumpCombo() { const now = performance.now(); combo = now - comboAt < COMBO_WINDOW ? combo + 1 : 1; comboAt = now; return combo; }
 
 // ── 적 카드 ──
 const cards = new Map();   // id → element
@@ -550,7 +551,7 @@ function applyState(state) {
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
     lastRound = round; combo = 0; roundLoot = []; FXP.clearTransient(); FXP.clearDecals(); $('#loot')?.replaceChildren();
     cancelAnimationFrame(hudFrame); hudFrame = 0; pendingFeed = ''; pendingCombo = 0;
-    clearTimeout(comboHide); $('#combo').className = '';
+    hideCombo();
     $('#damage-layer').replaceChildren();
     discardCards();
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
@@ -748,16 +749,30 @@ function lungeTo(el) {
   hc.style.setProperty('--lx', `${(b.x - a.x) * .12}px`); hc.style.setProperty('--ly', `${(b.y - a.y) * .16}px`);
   restart(hc, 'lunge', 340);
 }
-// 큰 콤보 숫자
-let comboHide = 0;
-function showCombo(n) {
-  const el = $('#combo'); if (n < 2) return;
-  el.innerHTML = `<b>${n}</b><span>COMBO</span>`;
-  el.className = n >= 10 ? 'on hot' : n >= 5 ? 'on warm' : 'on';
-  void el.offsetWidth; el.classList.add('pop');
-  clearTimeout(comboHide); comboHide = setTimeout(() => { el.className = ''; }, 1700);
+// 한 프레임의 마지막 타수만 표시하고, 실제 타격 시간에 맞춰 게이지를 갱신한다.
+const comboBox = $('#combo'), comboCount = comboBox.querySelector('b'), comboBar = comboBox.querySelector('i');
+let comboHide = 0, comboPulse, comboDrain;
+function hideCombo() {
+  clearTimeout(comboHide);
+  comboPulse?.cancel(); comboDrain?.cancel();
+  comboBox.hidden = true;
+  comboBox.className = '';
 }
-
+function showCombo(n) {
+  const remaining = COMBO_WINDOW - (performance.now() - comboAt);
+  if (n < 2 || remaining <= 0) return hideCombo();
+  clearTimeout(comboHide);
+  comboPulse?.cancel(); comboDrain?.cancel();
+  comboBox.hidden = false;
+  comboBox.className = n >= 10 ? 'on hot' : n >= 5 ? 'on warm' : 'on';
+  if (n >= 100) comboBox.classList.add(n >= 1000 ? 'wide' : 'triple');
+  setText(comboCount, n);
+  if (!lowFx() && comboBar.animate) {
+    comboPulse = comboCount.animate([{transform:'scale(1.1)'},{transform:'scale(1)'}], {duration:150,easing:'ease-out'});
+    comboDrain = comboBar.animate([{transform:'scaleX(' + remaining / COMBO_WINDOW + ')'},{transform:'scaleX(0)'}], {duration:remaining,fill:'forwards'});
+  }
+  comboHide = setTimeout(hideCombo, remaining);
+}
 
 // ── 보상 카드: 드랍·경험치·크레딧을 등급별 카드로 ──
 let roundLoot = [];
@@ -864,7 +879,7 @@ function presentHit(event) {
   damageOn(el, event.amount, event.critical);
   hitSound(event.element, event.critical, event.action === 'normal');
   const c = bumpCombo(), nm = esc(nameOf(event.id)); pendingCombo = c;
-  feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}${c > 1 ? ` · <em>${c} COMBO!</em>` : ''}`);
+  feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}`);
   log(event.critical ? '✸' : '⚔', `${nm}에게 <b>${fmt(event.amount)}</b> 피해`);
   if (c > 2 && c % 3 === 0) log('✦', `${c} COMBO!`, 'gold');
 }
