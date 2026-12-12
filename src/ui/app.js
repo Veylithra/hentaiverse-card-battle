@@ -177,6 +177,7 @@ function damageOn(el, amount, crit, cls = '') {
 
 
 // ── 캐릭터 6프레임 공식(횡스크롤과 같음): 0·1 대기, 2 공격·스킬, 3 피격, 4·5 HP 30% 이하 ──
+let heroCardArt = (() => { try { return localStorage.getItem('hvcb-herocard') !== '0'; } catch { return true; } })(), heroJob = '', heroHpLow = false;
 let heroKeys = [], heroWounded = false, heroMode = 'idle', heroModeUntil = 0, heroTick = 0;
 const heroSrc = i => assets.get(heroKeys[Math.min(i, heroKeys.length - 1)] || '') || '';
 function drawHero() {
@@ -184,7 +185,9 @@ function drawHero() {
   const six = heroKeys.length >= 6;
   if (heroMode !== 'idle' && performance.now() > heroModeUntil) heroMode = 'idle';
   const i = heroMode === 'skill' ? 2 : heroMode === 'hit' ? (six ? 3 : 1) : heroWounded ? 4 + (heroTick % 2) : heroTick % 2;
-  const src = heroSrc(i), img = $('#hero-art');
+  const img = $('#hero-art'), card = heroCardArt && CARDFX[`j-${heroJob}`];
+  $('#hero-card').classList.toggle('own', Boolean(card)); $('#hero-card').classList.toggle('wounded', heroWounded || (heroHpLow && Boolean(card)));
+  const src = card || heroSrc(i);
   if (src && img.getAttribute('src') !== src) img.src = src;
 }
 function heroPose(mode, ms) { heroMode = mode; heroModeUntil = performance.now() + ms; drawHero(); setTimeout(drawHero, ms + 20); }
@@ -192,14 +195,16 @@ setInterval(() => { heroTick++; drawHero(); }, 480);
 
 // ── 내 카드 · 프로필 ──
 let heroSig = '';
-const JOB_TITLE = { 'shield-knight':'THE KNIGHT', 'two-handed':'THE WARRIOR', 'dagger-rogue':'THE ROGUE', katana:'THE SAMURAI', mace:'THE PALADIN', saint:'THE SAINT',
+const JOB_TITLE = { 'shield-knight':'THE KNIGHT', 'two-handed':'THE WARRIOR', 'dagger-rogue':'THE ROGUE', katana:'THE SAMURAI', 'katana-warrior':'THE SAMURAI', mace:'THE PALADIN', 'mace-warrior':'THE PALADIN', saint:'THE SAINT',
   'fire-mage':'THE MAGICIAN', 'ice-mage':'THE MAGICIAN', 'lightning-mage':'THE MAGICIAN', 'wind-mage':'THE MAGICIAN', 'dark-witch':'THE WITCH', mage:'THE MAGICIAN' };
 function setHero(p) {
   if (!p) return;
   heroKeys = p.frameKeys || [];
   heroWounded = Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3 && heroKeys.length >= 6;
+  heroJob = p.char || p.job || ''; heroHpLow = Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3;
   const src = heroSrc(0);
-  if (src && src !== heroSig) { heroSig = src; $('#avatar').style.backgroundImage = `url("${src}")`; figureBox(heroSrc(2)); figureBox(src); }
+  const av = (heroCardArt && CARDFX[`j-${heroJob}`]) || src;
+  if (av && av !== heroSig) { heroSig = av; const a = $('#avatar'); a.style.backgroundImage = `url("${av}")`; a.classList.toggle('own', av !== src); figureBox(heroSrc(2)); figureBox(src); }
   drawHero();
   if (p.name) { setText($('#hero-name'), p.name); setText($('#hero-card-name'), p.name); }
   setText($('#hero-title'), JOB_TITLE[p.char] || JOB_TITLE[p.job] || 'THE HERO');
@@ -275,7 +280,9 @@ let resultDismissedFor = '', lastCompletion = '';
 function resolveAssets(state) {
   (state.monsters || []).forEach(m => { if (m.portraitKey) m.portrait = assets.get(m.portraitKey) || ''; m.card = (m.cardKey && assets.get(m.cardKey)) || m.portrait || '';
     // 카드배틀 전용 네임드 카드 그림(assets/cardfx/n-<키>.webp)이 있으면 그걸 쓴다
-    const nk = String(m.cardKey || '').replace(/^(?:named-icon|card-elite):/, ''); if (CARDFX[`n-${nk}`]) { m.card = CARDFX[`n-${nk}`]; m.ownArt = true; } });
+    const ck = String(m.cardKey || ''), nk = ck.replace(/^(?:named-icon|card-elite):/, ''), ok = ck.replace(/^card-normal:/, '');
+    const own = /^card-normal:/.test(ck) ? CARDFX[`o-${ok}`] : CARDFX[`n-${nk}`];
+    if (own) { m.card = own; m.ownArt = true; } });
 }
 function applyState(state) {
   resolveAssets(state);
@@ -602,6 +609,7 @@ setInterval(syncBgmToggle, 500);
   sel.addEventListener('change', () => { setSoundPack(sel.value); unlockAudio(); post('setting', { key: 'soundPack', value: sel.value }); setTimeout(() => playBuf('hit', .7), 150); });
 })();
 $('#sound-hint').addEventListener('click', unlockAudio);
+{ const hc = $('#herocard-toggle'); hc.checked = heroCardArt; hc.addEventListener('change', () => { heroCardArt = hc.checked; try { localStorage.setItem('hvcb-herocard', heroCardArt ? '1' : '0'); } catch {} heroSig = ''; drawHero(); }); }
 { const cb = $('#cutin-toggle'); cb.checked = cutinOn; cb.addEventListener('change', () => { cutinOn = cb.checked; try { localStorage.setItem('hvcb-cutin', cutinOn ? '1' : '0'); } catch {} if (cutinOn) { cutinAt = 0; cutIn('skill', 'holy'); } }); }
 // 결과창
 const showNative = () => { result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };
