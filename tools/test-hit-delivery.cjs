@@ -103,7 +103,7 @@ const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
      for(let i=0;i<8;i++)hit('fire');
      applyState({...state,round:2});
      await new Promise(r=>setTimeout(r,420));
-     return {seen,mixedCombo,combo,stale:document.querySelectorAll(card?'.foe .dmg,#combo.on':'.dmg-float,.combo').length};
+     return {seen,mixedCombo,combo,stale:document.querySelectorAll(card?'#damage-layer .dmg,#combo.on':'.dmg-float,.combo').length};
     },{state,card});
     assert.deepEqual(report.mixed.seen.sort(),['cold','dark','elec','fire','holy','phys','wind']);
     assert.equal(report.mixed.mixedCombo,7);

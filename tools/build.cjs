@@ -62,21 +62,18 @@ for (const m of mapIds) {
   if (fs.existsSync(path.join(root, mus))) body.bgm = `data:audio/ogg;base64,${fs.readFileSync(path.join(root, mus)).toString('base64')}`;
   packs[`map-${m}`] = body; packMeta[`map-${m}`] = { cat: 'map', hall: !!body.hall, bgm: !!body.bgm, label: mapLabels[m]?.label || m };
 }
-// 카드 이펙트: assets/cardfx/<이름>.webp (검정 배경 → 화면에서 screen 합성)
-const cardfx = {};
 const cardfxDir = path.join(root, 'assets/cardfx');
-// 타격 이펙트(작음)는 스크립트에 넣고, 카드 그림·뒷면·홀 배경(큼)은 dist/packs/cardfx.json 으로 따로 내보내 처음 한 번만 받는다
 const cardPack = {};
 if (fs.existsSync(cardfxDir)) for (const f of fs.readdirSync(cardfxDir).sort()) if (/\.(webp|png)$/.test(f)) {
-  const k = f.replace(/\.\w+$/, ''), v = data(`assets/cardfx/${f}`);
-  if (/^hall-/.test(k)) continue;   // 맵 홀 배경은 map-<맵> 묶음으로
-  if (/^(?:[njo]-|cardback$|hall$)/.test(k)) cardPack[k] = v; else cardfx[k] = v;
+  const k = f.replace(/\.\w+$/, '');
+  if (/^(?:[njo]-|cardback$|hall$)/.test(k)) cardPack[k] = data('assets/cardfx/'+f);
 }
 const cardPackBody = JSON.stringify(cardPack);
 const cardPackMeta = { h: require('node:crypto').createHash('sha1').update(cardPackBody).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(cardPackBody) / 1024) };
 fs.mkdirSync(path.join(root, 'dist/packs'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/packs/cardfx.json'), cardPackBody);
-const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => readSrc('src/ui/audio.js')).replace('/*@FXPLUS@*/', () => read('src/ui/fxplus.js')).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
+const brushes = Object.fromEntries(['slash','cross','fire','cold','elec','wind','holy','dark','heal','shatter'].map(name=>[name,data('assets/cardfx/'+name+'.webp')]));
+const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => readSrc('src/ui/audio.js')).replace('/*@FXPLUS@*/', () => read('src/ui/fxplus.js')).replace('__HVS_IMPACT_ART__', JSON.stringify(brushes)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_SOUNDS__', JSON.stringify(sounds));
 html = html.replace('<link rel="stylesheet" href="style.css">', `<style>\n${css}\n</style>`)
   .replace('<script src="app.js" defer></script>', `<script>\n${js}\n</script>`)
   .replace('</body>', `<script>document.addEventListener('keydown',event=>{if(event.key==='Escape')parent.postMessage({type:'hv-side-scroll-test:close'},'*')});</script>\n</body>`);
