@@ -144,7 +144,7 @@ function warnCutIn(m) {
   el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><i class="ci-tape"></i><img class="ci-mon" alt=""><b class="ci-word">WARNING</b><span class="ci-name">${esc(m.name || 'NAMED')}</span></div>`;
   el.querySelector('img').src = cardArt(m);
   app.append(el); playBuf('named', .7);
-  setTimeout(() => el.remove(), 1300);
+  setTimeout(() => el.remove(), 1000);
 }
 
 let targetId = '';
@@ -580,14 +580,14 @@ function cutIn(kind, element = 'phys') {
   const [img, idle] = el.querySelectorAll('img'), band = el.querySelector('.ci-band');
   if (jobArt) {   // 새 직업 일러스트로 컷인(설정에서 직업 일러스트를 끄면 예전 6프레임 캐릭터)
     img.src = jobArt; img.className = 'ci-card'; idle.remove();
-    app.append(el); FXP.pan(1); setTimeout(() => el.remove(), 1000); return;
+    app.append(el); FXP.pan(1); setTimeout(() => el.remove(), 700); return;
   }
   img.src = f2 || f0; idle.src = f0 || f2;
   app.append(el); FXP.pan(1);
   placeUpperBody(img, band, f2 || f0); placeUpperBody(idle, band, f2 || f0);
   // 공격 프레임(2)을 보여 준 뒤 대기 프레임(0)으로: 두 장을 미리 깔고 바꿔 끼워 깜빡임이 없게
-  if (f0 && f2 && f0 !== f2) setTimeout(() => { img.style.visibility = 'hidden'; idle.style.visibility = 'visible'; }, 520);
-  setTimeout(() => el.remove(), 1000);
+  if (f0 && f2 && f0 !== f2) setTimeout(() => { img.style.visibility = 'hidden'; idle.style.visibility = 'visible'; }, 364);
+  setTimeout(() => el.remove(), 700);
 }
 
 // 그림에서 캐릭터가 차지한 영역(불투명 픽셀)을 한 번 재 두고, 머리~가슴이 띠를 채우도록 키워 둔다

@@ -298,16 +298,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes ciDim{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
 .ci-band{position:absolute;left:-10%;width:120%;top:calc(50% - 130px);height:260px;transform:rotate(-7deg);overflow:hidden;
   background:linear-gradient(90deg,rgba(20,10,40,.96),color-mix(in srgb,var(--c2) 55%,#1a0f2e) 55%,rgba(20,10,40,.96));
-  border-block:4px solid var(--c1);box-shadow:0 0 20px var(--c2),0 0 0 2px rgba(0,0,0,.5);will-change:transform;animation:ciBand 1s cubic-bezier(.2,.9,.2,1) forwards}
+  border-block:4px solid var(--c1);box-shadow:0 0 20px var(--c2),0 0 0 2px rgba(0,0,0,.5);will-change:transform;animation:ciBand .7s cubic-bezier(.2,.9,.2,1) forwards}
 @keyframes ciBand{0%{transform:rotate(-7deg) translateX(-30%) scaleY(.04)}14%{transform:rotate(-7deg) translateX(0) scaleY(1)}78%{transform:rotate(-7deg) translateX(2%) scaleY(1)}100%{transform:rotate(-7deg) translateX(14%) scaleY(0)}}
 .ci-lines{position:absolute;inset:0 -92px 0 0;background:repeating-linear-gradient(90deg,transparent 0 38px,rgba(255,255,255,.16) 38px 41px,transparent 41px 90px,rgba(255,255,255,.08) 90px 92px);will-change:transform;animation:ciLines .25s linear infinite}
 @keyframes ciLines{to{transform:translateX(-92px)}}
 /* 상반신: 그림을 띠보다 크게 키우고 머리~가슴만 보이게 */
-.ci-hero{position:absolute;left:24%;top:-12%;height:250%;width:auto;transform:translateX(-50%) rotate(7deg);filter:drop-shadow(3px 3px 2px rgba(0,0,0,.45));will-change:transform,opacity;animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
+.ci-hero{position:absolute;left:24%;top:-12%;height:250%;width:auto;transform:translateX(-50%) rotate(7deg);filter:drop-shadow(3px 3px 2px rgba(0,0,0,.45));will-change:transform,opacity;animation:ciHero .7s cubic-bezier(.15,.9,.2,1) forwards}
 @keyframes ciHero{0%{opacity:0;translate:-260px 0;scale:1.15}16%{opacity:1;translate:0 0;scale:1}78%{opacity:1;translate:30px 0}100%{opacity:0;translate:160px 0}}
-.ci-word{position:absolute;right:16%;top:50%;transform:translateY(-62%) skewX(-12deg);font:900 italic 96px/1 var(--font);letter-spacing:.02em;color:#fff;-webkit-text-stroke:5px var(--c2);paint-order:stroke fill;text-shadow:0 0 16px var(--c2),0 8px 0 rgba(0,0,0,.55);will-change:transform,opacity;animation:ciWord 1s cubic-bezier(.2,1.4,.3,1) forwards}
+.ci-word{position:absolute;right:16%;top:50%;transform:translateY(-62%) skewX(-12deg);font:900 italic 96px/1 var(--font);letter-spacing:.02em;color:#fff;-webkit-text-stroke:5px var(--c2);paint-order:stroke fill;text-shadow:0 0 16px var(--c2),0 8px 0 rgba(0,0,0,.55);will-change:transform,opacity;animation:ciWord .7s cubic-bezier(.2,1.4,.3,1) forwards}
 @keyframes ciWord{0%{opacity:0;scale:2.2}18%{opacity:1;scale:1}78%{opacity:1;translate:-14px 0}100%{opacity:0;translate:60px 0}}
-.ci-name{position:absolute;right:17%;bottom:30px;font:800 22px/1 var(--font);letter-spacing:.2em;color:var(--c1);text-shadow:0 2px 4px #000;animation:ciWord 1s ease-out forwards}
+.ci-name{position:absolute;right:17%;bottom:30px;font:800 22px/1 var(--font);letter-spacing:.2em;color:var(--c1);text-shadow:0 2px 4px #000;animation:ciWord .7s ease-out forwards}
 .cutin.crit .ci-word{color:#fff4c0}
 .ci-hero.idle{visibility:hidden}
 .pv .ci-band{top:calc(50% - 110px);height:220px}.pv .ci-hero{left:28%}.pv .ci-word{font-size:52px;right:6%}.pv .ci-name{font-size:15px;right:7%;bottom:22px}
@@ -343,14 +343,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .foe.tilt{z-index:5}
 .foe.dead{rotate:none !important}
 /* ── WARNING 컷인 ── */
-.cutin.warn .ci-band{background:linear-gradient(90deg,rgba(40,4,10,.97),rgba(120,10,30,.95) 50%,rgba(40,4,10,.97));animation-duration:1.3s}
-.cutin.warn .ci-word{color:#fff;-webkit-text-stroke-color:#c0001e;letter-spacing:.08em;right:12%;animation:ciWarn 1.3s ease-out forwards}
+.cutin.warn .ci-band{background:linear-gradient(90deg,rgba(40,4,10,.97),rgba(120,10,30,.95) 50%,rgba(40,4,10,.97));animation-duration:1s}
+.cutin.warn .ci-word{color:#fff;-webkit-text-stroke-color:#c0001e;letter-spacing:.08em;right:12%;animation:ciWarn 1s ease-out forwards}
 @keyframes ciWarn{0%{opacity:0;scale:2}10%{opacity:1;scale:1}20%,40%,60%{opacity:1}30%,50%{opacity:.35}85%{opacity:1}100%{opacity:0}}
-.cutin.warn .ci-name{animation-duration:1.3s;color:#ffe2a0}
+.cutin.warn .ci-name{animation-duration:1s;color:#ffe2a0}
 .ci-tape{position:absolute;left:0;right:0;height:22px;top:6px;background:repeating-linear-gradient(-45deg,#ffd000 0 18px,#111 18px 36px);opacity:.9;box-shadow:0 238px 0 0 transparent}
 .ci-tape::after{content:"";position:absolute;left:0;right:0;height:22px;top:204px;background:inherit}
 .pv .ci-tape::after,.ml .ci-tape::after{top:164px}
-.ci-mon{position:absolute;left:12%;top:8%;height:84%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:10px;border:3px solid #ffe2a0;transform:rotate(7deg);box-shadow:0 0 16px #ff2a48;will-change:transform,opacity;animation:ciHero 1.3s cubic-bezier(.15,.9,.2,1) forwards}
+.ci-mon{position:absolute;left:12%;top:8%;height:84%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:10px;border:3px solid #ffe2a0;transform:rotate(7deg);box-shadow:0 0 16px #ff2a48;will-change:transform,opacity;animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
 /* ── 장식 홀 배경 ── */
 .room-art.hall+.room-tint{opacity:.72}
 .room-art.hall{inset:0;filter:brightness(.72) saturate(1);transform:none;transition:filter .6s}
@@ -404,7 +404,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* 컷인: 직업 일러스트를 띠 높이에 맞춰 크게 잘라 상반신만(얼굴~가슴) */
 .ci-card{position:absolute;left:14%;top:0;height:100%;width:22%;object-fit:cover;object-position:50% 20%;
   clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);transform:rotate(7deg) scale(1.15);transform-origin:50% 50%;
-  box-shadow:0 0 10px var(--c2);will-change:transform,opacity;animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
+  box-shadow:0 0 10px var(--c2);will-change:transform,opacity;animation:ciHero .7s cubic-bezier(.15,.9,.2,1) forwards}
 .ci-band::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 transparent}
 .pv .ci-card{left:2%;width:52%}
 
