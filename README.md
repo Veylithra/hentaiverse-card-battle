@@ -23,9 +23,10 @@ https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/He
 node tools/build.cjs
 ```
 `src/` 와 `assets/` 를 묶어 `dist/HentaiVerse-Card-Battle.user.js` 한 파일을 만듭니다.
-캐릭터 그림 묶음은 횡스크롤 저장소에 올라간 것을 받아 씁니다.
+캐릭터 그림 묶음은 횡스크롤 저장소에 올라간 것을 받아 씁니다. 카드 그림은 dist/packs/cardfx.json, 맵·효과음·몬스터 그림은 dist/packs/assets/ 에 나뉘어 처음 한 번만 받습니다.
 
 ## 바뀐 점
+- 0.8.0: 에셋 분리 — 설치 파일 2.5MB → 1.2MB. 맵(홀 배경·음악)·효과음·몬스터 그림을 dist/packs/assets/*.json 묶음으로 나눠 필요할 때 받고 브라우저(IndexedDB 'hvcb-assets')에 보관. 설정에 리소스 관리 추가: 메인·부클래스·추가 직업, 맵, 효과음을 골라 나머지는 지움. assets/에 맵(bgm·stages·cardfx/hall-<맵>)이나 효과음 폴더를 더 넣고 빌드하면 맵 버튼·효과음 목록·리소스 관리에 저절로 항목이 생김(이름은 assets/maps.json).
 - 0.7.0: 버프칸 여러 줄(PC 3줄·폰 2줄, 넘치면 +N)과 줄 수에 맞춰 행동 로그·퀵바·몬스터 카드를 내림. 숲길·던전·신전 TCG 대전장 배경 3종(ChatGPT)을 맵·배경음악과 함께 바뀌게.
 - 0.6.1: 스킬·치명타 컷인도 새 직업 일러스트로(설정에서 직업 일러스트를 끄면 예전 6프레임 캐릭터).
 - 0.6.0: 설치 파일 8.7MB → 2.5MB. 카드 그림·뒷면·홀 배경을 dist/packs/cardfx.json 으로 나눠 처음 한 번만 받고 브라우저(IndexedDB 'hvcb-cardfx')에 저장. 보상 카드: 드랍·크레딧·경험치가 등급별(일반·레어·에픽·레전더리·피어리스) 카드로 날아와 쌓이고, 결과창에 이번 라운드 보상을 카드로 펼침. 레전더리·피어리스는 홀로그램과 배너.

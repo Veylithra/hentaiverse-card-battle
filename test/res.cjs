@@ -1,0 +1,12 @@
+const {chromium}=require('/opt/npm-tools/node_modules/playwright');const fs=require('fs');
+(async()=>{const b=await chromium.launch();const p=await (await b.newContext({viewport:{width:1600,height:900}})).newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
+const got=[];await p.route(/raw\.githubusercontent\.com/,r=>{const u=r.request().url();const m=/\/dist\/(packs\/.+?)(\?|$)/.exec(u);if(!m)return r.abort();got.push(m[1]);const a='/home/claude/cardbattle/dist/'+m[1],b2='/home/claude/work/hentaiverse-side-scroll/dist/'+m[1];const f=fs.existsSync(a)?a:b2;fs.existsSync(f)?r.fulfill({body:fs.readFileSync(f),contentType:'application/json'}):r.abort();});
+await p.setContent(fs.readFileSync('/home/claude/test/jpxExt.html','utf8'));await p.addScriptTag({content:fs.readFileSync('dist/HentaiVerse-Card-Battle.user.js','utf8')});await p.waitForTimeout(5000);
+const fr=p.frames()[1];console.log('fetched',got.join(','));
+console.log(await fr.evaluate(()=>({halls:Object.keys(HALLS),bgm:Object.keys(BGM),sfx:Object.fromEntries(Object.entries(SOUND_PACKS).map(([k,v])=>[k,Object.keys(v.files).length]))})));
+await fr.evaluate(()=>{document.querySelector('#sound-hint').hidden=true;document.querySelector('#settings-panel').hidden=false;document.querySelector('#res-box').open=true;});await p.waitForTimeout(400);
+await p.screenshot({path:'/tmp/cbres.png'});
+await fr.evaluate(()=>{document.querySelector('#res-maps input[value="map-ruins"]').checked=false;document.querySelector('#res-extra input[value="saint"]').checked=true;const k=document.querySelector('#res-keep');k.click();k.click();});
+await p.waitForTimeout(5000);
+console.log(await fr.evaluate(()=>[[...document.querySelectorAll('#map-opts [data-map]')].filter(b=>!b.hidden).map(b=>b.dataset.map).join(','),document.querySelector('#res-status').textContent]));
+console.log(errs.join('|')||'no errors');await b.close();})();

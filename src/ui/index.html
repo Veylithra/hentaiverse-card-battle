@@ -104,6 +104,16 @@
       <label class="row"><input type="checkbox" id="hit-voice" checked> 피격음(모브·서브컬처)</label>
       <label class="row"><input type="checkbox" id="cutin-toggle" checked> 스킬·치명타 컷인</label>
       <label class="row"><input type="checkbox" id="herocard-toggle" checked> 내 카드를 직업 일러스트로 (끄면 캐릭터 6프레임)</label>
+      <details class="res-box" id="res-box"><summary>⚠ 리소스 관리</summary>
+        <small>남길 직업 그림·맵·효과음을 고르면 나머지는 지워 가볍게 합니다. 새 맵·효과음 묶음이 추가되면 여기에 저절로 나타나요. 초기화하면 전부 다시 받습니다.</small>
+        <label class="res-row">메인 <select id="res-main"></select></label>
+        <label class="res-row">부클래스 <select id="res-sub"></select></label>
+        <div class="res-group"><b>추가 직업</b><div class="res-checks" id="res-extra"></div></div>
+        <div class="res-group"><b>맵 (배경·음악)</b><div class="res-checks" id="res-maps"></div></div>
+        <div class="res-group"><b>효과음</b><div class="res-checks" id="res-sfx"></div></div>
+        <div class="row2"><button type="button" id="res-keep">선택한 것만 남기기</button><button type="button" id="res-reset">초기화(전부 다시 받기)</button></div>
+        <div class="res-status" id="res-status"></div>
+      </details>
       <div class="row2"><button type="button" id="settings-refresh">⟳ 새로고침</button><button type="button" id="settings-close">닫기</button></div>
     </section>
 

@@ -1,7 +1,7 @@
 // 실제 전투 흐름을 흉내 낸 데모 영상: 드로우 → 공격 → 스킬 컷인 → 치명타 → 처치 → 피격 → 포션
 const {chromium}=require('/opt/npm-tools/node_modules/playwright');const fs=require('fs');
 (async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1600,height:900},recordVideo:{dir:'/tmp/vid',size:{width:960,height:540}}});const p=await ctx.newPage();
-await p.route(/raw\.githubusercontent\.com/,r=>{if(/cardfx\.json/.test(r.request().url()))return r.fulfill({body:fs.readFileSync('/home/claude/cardbattle/dist/packs/cardfx.json'),contentType:'application/json'});const m=/packs\/hero\/(.+)$/.exec(r.request().url());const f='/home/claude/work/hentaiverse-side-scroll/dist/packs/hero/'+(m?m[1].split('?')[0]:'x');fs.existsSync(f)?r.fulfill({body:fs.readFileSync(f),contentType:'application/json'}):r.abort();});
+await p.route(/raw\.githubusercontent\.com/,r=>{const u=r.request().url();const m=/\/dist\/(packs\/.+?)(\?|$)/.exec(u);if(!m)return r.abort();const a='/home/claude/cardbattle/dist/'+m[1],b2='/home/claude/work/hentaiverse-side-scroll/dist/'+m[1];const f=fs.existsSync(a)?a:b2;fs.existsSync(f)?r.fulfill({body:fs.readFileSync(f),contentType:'application/json'}):r.abort();});
 await p.setContent(fs.readFileSync('/home/claude/test/jpxExt.html','utf8'));await p.addScriptTag({content:fs.readFileSync('dist/HentaiVerse-Card-Battle.user.js','utf8')});
 fs.rmSync('/tmp/film3',{recursive:true,force:true});fs.mkdirSync('/tmp/film3');let i=0;const t0=Date.now();let kicked=false;
 while(Date.now()-t0<13500){

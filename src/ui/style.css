@@ -446,3 +446,18 @@ button{font:inherit;color:inherit;cursor:pointer}
 .app[data-map="forest"]{--tb:20,70,60}
 .app[data-map="cave"]{--tb:50,34,110}
 .app[data-map="ruins"]{--tb:96,64,40}
+
+/* 리소스 관리 */
+.res-box{border:1px solid #ff6a6a66;border-radius:12px;padding:8px 10px;background:rgba(60,12,20,.55);display:grid;gap:7px}
+.res-box summary{cursor:pointer;color:#ffb4b4;font:800 13px/1.2 var(--font)}
+.res-box small{color:#f2c9c9;font-size:11px;line-height:1.4}
+.res-box .res-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.res-box .res-row select{width:62%}
+.res-group{display:grid;gap:4px}.res-group>b{color:#ffb4b4;font-size:11px}
+.res-checks{display:flex;flex-wrap:wrap;gap:4px 10px}
+.res-checks label{display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer}
+.res-checks label.is-off{opacity:.45}.res-checks label em{font-style:normal;opacity:.65;font-size:10px}
+.res-status{font-size:11px;color:#ffd0d0;min-height:14px}
+.res-box.is-busy .res-status{color:#ffe08a}.res-box.is-busy button{opacity:.55;pointer-events:none}
+.sheet{max-height:calc(100% - 90px);overflow:auto}
+.res-box .row2 button{flex:1;font-size:12px}

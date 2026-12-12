@@ -26,6 +26,10 @@ const readSrc = p => {
 };
 const mime = p => p.endsWith('.gif') ? 'image/gif' : p.endsWith('.png') ? 'image/png' : p.endsWith('.webp') ? 'image/webp' : 'image/svg+xml';
 const data = p => `data:${mime(p)};base64,${fs.readFileSync(path.join(root,p)).toString('base64')}`;
+// ── 에셋 묶음(0.8.0): 맵(배경·홀·음악)·효과음·남은 몬스터 그림은 dist/packs/assets/<이름>.json 으로, 스크립트에는 '@이름/키'만 ──
+const crypto0 = require('node:crypto');
+const packs = {}, packMeta = {};
+const ref = (pack, key, value) => { if (!value || value === 'x') return value; (packs[pack] ||= {})[key] = value; return `@${pack}/${key}`; };
 // ComfyUI로 만든 일반 몬스터 스프라이트(분류별)가 있으면 기존 초상 대신 쓴다
 const ordinary = JSON.parse(read('assets/monsters/ordinary.json'));
 // 오른쪽 몬스터 목록용: 원래 핸버스 그래픽 초상(일반 13 + 네임드 33)
@@ -60,14 +64,22 @@ if (fs.existsSync(soundRoot)) for (const pack of fs.readdirSync(soundRoot).sort(
     const m = /^(.+)\.(wav|mp3|ogg|m4a)$/i.exec(f);
     if (m) files[m[1]] = `data:${audioMime(f.toLowerCase())};base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}`;
   }
-  if (Object.keys(files).length) sounds[pack] = { label: meta.label || pack, volume: meta.volume || {}, files };
+  if (Object.keys(files).length) {
+    sounds[pack] = { label: meta.label || pack, volume: meta.volume || {}, files: {} };
+    packs[`sfx-${pack}`] = { files }; packMeta[`sfx-${pack}`] = { cat: 'sfx', label: meta.label || pack };
+  }
 }
 // 맵(배경)과 맵별 BGM: assets/stages/<맵>.webp, assets/bgm/<맵>.opus (동굴 배경은 CSS 기본값)
+// 맵은 assets/bgm/<맵>.opus · assets/stages/<맵>.webp · assets/cardfx/hall-<맵>.webp 중 하나라도 있으면 저절로 생긴다(이름은 assets/maps.json)
 const stages = {}, bgm = {};
-for (const m of ['cave','forest','ruins']) {
-  const img = `assets/stages/${m}.webp`, mus = `assets/bgm/${m}.opus`;
-  if (fs.existsSync(path.join(root, img))) stages[m] = data(img);
-  if (fs.existsSync(path.join(root, mus))) bgm[m] = `data:audio/ogg;base64,${fs.readFileSync(path.join(root, mus)).toString('base64')}`;
+const mapLabels = fs.existsSync(path.join(root, 'assets/maps.json')) ? JSON.parse(read('assets/maps.json')) : {};
+const mapIds = [...new Set(['cave', ...[['assets/stages', /^([\w-]+)\.webp$/], ['assets/bgm', /^([\w-]+)\.opus$/], ['assets/cardfx', /^hall-([\w-]+)\.webp$/]].flatMap(([d, re]) => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d)).map(f => (re.exec(f) || [])[1]).filter(Boolean) : [])])];
+for (const m of mapIds) {
+  const img = `assets/stages/${m}.webp`, mus = `assets/bgm/${m}.opus`, hall = `assets/cardfx/hall-${m}.webp`, body = {};
+  if (fs.existsSync(path.join(root, img))) body.stage = data(img);
+  if (fs.existsSync(path.join(root, hall))) body.hall = data(hall);
+  if (fs.existsSync(path.join(root, mus))) body.bgm = `data:audio/ogg;base64,${fs.readFileSync(path.join(root, mus)).toString('base64')}`;
+  packs[`map-${m}`] = body; packMeta[`map-${m}`] = { cat: 'map', label: mapLabels[m]?.label || m };
 }
 // 카드 이펙트: assets/cardfx/<이름>.webp (검정 배경 → 화면에서 screen 합성)
 const cardfx = {};
@@ -76,7 +88,8 @@ const cardfxDir = path.join(root, 'assets/cardfx');
 const cardPack = {};
 if (fs.existsSync(cardfxDir)) for (const f of fs.readdirSync(cardfxDir).sort()) if (/\.(webp|png)$/.test(f)) {
   const k = f.replace(/\.\w+$/, ''), v = data(`assets/cardfx/${f}`);
-  if (/^(?:[njo]-|cardback$|hall(?:-\w+)?$)/.test(k)) cardPack[k] = v; else cardfx[k] = v;
+  if (/^hall-/.test(k)) continue;   // 맵 홀 배경은 map-<맵> 묶음으로
+  if (/^(?:[njo]-|cardback$|hall$)/.test(k)) cardPack[k] = v; else cardfx[k] = v;
 }
 const cardPackBody = JSON.stringify(cardPack);
 const cardPackMeta = { h: require('node:crypto').createHash('sha1').update(cardPackBody).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(cardPackBody) / 1024) };
@@ -103,20 +116,33 @@ for (const st of ['mob','hanrorong','subculture']) {
     heroIndex[st][job] = { n: frames.length, h: crypto.createHash('sha1').update(body).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(body) / 1024) };
   }
 }
+const namedObj = (() => {
+    const meta = JSON.parse(read('assets/generated/named-meta.json')), art = {}, icon = {};
+    for (const k of Object.keys(meta)) { art[k] = ownN(k) ? 'x' : ref('monsters', `na-${k}`, data(`assets/generated/named/${k}.webp`)); icon[k] = ownN(k) ? 'x' : ref('monsters', `ni-${k}`, data(`assets/generated/named-icons/${k}.webp`)); packMeta.monsters = { cat: 'core', label: '몬스터 그림' }; }
+    const gmeta = fs.existsSync(path.join(root, 'assets/generated/general-meta.json')) ? JSON.parse(read('assets/generated/general-meta.json')) : {};
+    return { art, icon, meta, gmeta };
+  })();
+const monOrd = Object.fromEntries(Object.entries(ordinary).map(([k,v])=>[k,ownO(k)?'x':ref('monsters',`o-${k}`,v)]));
+const monCard = { normal:Object.fromEntries(Object.entries(cardArt.normal).map(([k,v])=>[k,ownO(k)?'x':ref('monsters',`cn-${k}`,v)])), elite:Object.fromEntries(Object.entries(cardArt.elite).map(([k,v])=>[k,ownN(k)?'x':ref('monsters',`ce-${k}`,v)])) };
+if (packs.monsters) packMeta.monsters = { cat: 'core', label: '몬스터 그림' };
+const assetIndex = {};
+fs.mkdirSync(path.join(root, 'dist', 'packs', 'assets'), { recursive: true });
+for (const [name, b] of Object.entries(packs)) {
+  const text = JSON.stringify(b);
+  fs.writeFileSync(path.join(root, 'dist', 'packs', 'assets', `${name}.json`), text);
+  assetIndex[name] = { ...packMeta[name], h: crypto0.createHash('sha1').update(text).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(text) / 1024) };
+}
 const source = readSrc('src/HentaiVerse-Card-Battle.user.js');
 let built = source
   .replace('__HVS_UI_DOCUMENT__', JSON.stringify(html))
   .replace('__HVS_HERO_INDEX__', JSON.stringify(heroIndex))
+  .replace('__HVS_ASSET_INDEX__', JSON.stringify(assetIndex))
+  .replace('__HVS_MAP_IDS__', JSON.stringify(mapIds))
   .replace('__HVS_HERO_SIZE__', JSON.stringify(JSON.parse(read('assets/characters/packs/subculture-sizes.json'))))
-  .replace('__HVS_MONSTER_PORTRAITS__', JSON.stringify({ordinary:Object.fromEntries(Object.entries(ordinary).map(([k,v])=>[k,ownO(k)?'x':v])),elite:{}}))
+  .replace('__HVS_MONSTER_PORTRAITS__', JSON.stringify({ordinary:monOrd,elite:{}}))
   .replace('__HVS_CARDFX_PACK__', JSON.stringify(cardPackMeta))
-  .replace('__HVS_NAMED__', JSON.stringify((() => {
-    const meta = JSON.parse(read('assets/generated/named-meta.json')), art = {}, icon = {};
-    for (const k of Object.keys(meta)) { art[k] = ownN(k) ? 'x' : data(`assets/generated/named/${k}.webp`); icon[k] = ownN(k) ? 'x' : data(`assets/generated/named-icons/${k}.webp`); }
-    const gmeta = fs.existsSync(path.join(root, 'assets/generated/general-meta.json')) ? JSON.parse(read('assets/generated/general-meta.json')) : {};
-    return { art, icon, meta, gmeta };
-  })()))
-  .replace('__HVS_CARD_ART__', JSON.stringify({normal:Object.fromEntries(Object.entries(cardArt.normal).map(([k,v])=>[k,ownO(k)?'x':v])),elite:Object.fromEntries(Object.entries(cardArt.elite).map(([k,v])=>[k,ownN(k)?'x':v]))}))
+  .replace('__HVS_NAMED__', JSON.stringify(namedObj))
+  .replace('__HVS_CARD_ART__', JSON.stringify(monCard))
   .replace('__HVS_SYSTEM_MONSTER_PORTRAITS__', JSON.stringify(JSON.parse(read('assets/monsters/system-map.json'))));
 if (built.includes('__HVS_')) throw new Error('Unresolved build placeholder');
 fs.mkdirSync(path.join(root,'dist'),{recursive:true});
