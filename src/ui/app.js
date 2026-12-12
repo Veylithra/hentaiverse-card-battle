@@ -65,6 +65,20 @@ function makeFoe(m) {
 }
 // ── 드로우: 덱에서 뒷면으로 날아와 자리에서 뒤집힌다 ──
 let drawQueue = 0, drawResetAt = 0;
+const cardTimers = new Set();
+function cardLater(fn, ms) {
+  const timer = setTimeout(() => { cardTimers.delete(timer); fn(); }, ms);
+  cardTimers.add(timer); return timer;
+}
+function discardCards() {
+  for (const timer of cardTimers) clearTimeout(timer);
+  cardTimers.clear(); drawQueue = 0; drawResetAt = 0;
+  for (const el of [...cards.values(), ...app.querySelectorAll(':scope > .ghost, :scope > .cutin')]) {
+    for (const a of el.getAnimations({ subtree: true })) { a.onfinish = null; a.oncancel = null; a.cancel(); }
+    el.remove();
+  }
+  cards.clear(); sigFoes = '';
+}
 function pileCenter(sel) {
   const p = document.querySelector(sel);
   if (p && p.offsetParent && getComputedStyle(p.closest('.piles')).display !== 'none') return centerOf(p);
@@ -75,6 +89,7 @@ function drawCard(el) {
   if (now > drawResetAt) drawQueue = 0;
   const delay = drawQueue++ * 110; drawResetAt = now + 700;
   requestAnimationFrame(() => {
+    if (!el.isConnected) return;
     el.classList.remove('drawing');
     if (lowFx() || !el.animate) return;
     const c = centerOf(el), d = pileCenter('.deck .pile-cards');
@@ -86,8 +101,8 @@ function drawCard(el) {
       { transform: 'translate(0,-10px) rotateY(90deg) scale(1.08)', offset: .78 },
       { transform: 'none', offset: 1 },
     ], { duration: 720, delay, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'backwards' });
-    setTimeout(() => { if (soundEnabled) playBuf('swing', .22); restart(foesEl.closest('.app').querySelector('.deck'), 'give', 260); }, delay);
-    setTimeout(() => { if (soundEnabled) playBuf('gem', .18); }, delay + 560);
+    cardLater(() => { if (soundEnabled) playBuf('swing', .22); restart(foesEl.closest('.app').querySelector('.deck'), 'give', 260); }, delay);
+    cardLater(() => { if (soundEnabled) playBuf('gem', .18); }, delay + 560);
     a.onfinish = () => { el.classList.remove('flying'); FXP.bounce(el.querySelector('.frame') || el); };
     a.oncancel = () => el.classList.remove('flying');
   });
@@ -147,7 +162,7 @@ function renderFoes(list) {
     let fresh = false;
     if (!el) { el = makeFoe(m); el.dataset.id = m.id; cards.set(m.id, el); fresh = true; }
     if (foesEl.children[i] !== el) foesEl.insertBefore(el, foesEl.children[i] || null);
-    if (fresh) { const t = isDead(m) ? (el.classList.remove('drawing'), 0) : drawCard(el); if (isNamed(m) && !isDead(m)) setTimeout(() => warnCutIn(m), t + 120); }
+    if (fresh) { const t = isDead(m) ? (el.classList.remove('drawing'), 0) : drawCard(el); if (isNamed(m) && !isDead(m)) cardLater(() => warnCutIn(m), t + 120); }
     setText(el.querySelector('.num'), roman(i + 1));
     setText(el.querySelector('.name'), m.name || '몬스터');
     el.title = m.name || '';
@@ -424,7 +439,7 @@ function applyState(state) {
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
     lastRound = round; combo = 0; roundLoot = []; FXP.clearDecals(); $('#loot')?.replaceChildren();
-    for (const el of cards.values()) el.remove(); cards.clear(); sigFoes = '';
+    discardCards();
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
     fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
   }
