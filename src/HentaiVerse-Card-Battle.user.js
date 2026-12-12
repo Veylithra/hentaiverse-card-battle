@@ -2,7 +2,7 @@
 // @name         HentaiVerse Card Battle
 // @name:ko      헨버스 카드배틀
 // @namespace    local.hentaiverse.card-battle
-// @version      0.8.16
+// @version      0.8.17
 // @description  HentaiVerse 전투를 타로카드 카드게임 화면으로 보여 줍니다
 // @updateURL    https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
 // @downloadURL  https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
@@ -470,8 +470,8 @@
     };
   }
 
-  function heroChoice() {
-    const job=jobForStyle(readJpxStyle()) || mainSpellJob() || 'saint';
+  function heroChoice(styleText = readJpxStyle()) {
+    const job=jobForStyle(styleText) || mainSpellJob() || 'saint';
     const id=[settings.heroChar,job,'saint'].find(j=>HERO_JOB_ORDER.includes(j));
     const recent = Object.keys(ELEMENT_JOB).filter(e => spellCounts[e] > 0)
       .sort((a,b) => spellCounts[b] - spellCounts[a]).slice(0,2);
@@ -747,7 +747,7 @@
     return best?best.textContent.trim().replace(/\s+/g,' '):'';
   }
   function jpxPanelBox(){
-    const host=liftJpx(); if(!host) return null;
+    const host=liftJpx(true); if(!host) return null;
     return {view:jpxView};
   }
   // 버프(효과) 아이콘: #pane_effects 의 이미지와 남은 턴
@@ -767,7 +767,9 @@
     document.documentElement.style.setProperty('--hvcb-dock',`${h}px`);
     return h;
   }
+  let renderedStyle;
   function readBattleState(rows) {
+    renderedStyle = readJpxStyle() || '';
     const cards = gameCards();
     const spawned = parseSpawnedMonsters(rows);
     const dbInfo = monsterDbClasses();
@@ -790,7 +792,7 @@
     const completion = document.querySelector('#pane_completion');
     return {
       type:'hv-side-scroll:state', battleActive:cards.length > 0, playerTurn:false, clock,
-      ...readRound(rows), player:(()=>{const h=heroChoice();return {name:h.name,char:h.id,job:h.job,warmElements:h.warmElements,level:readPlayerLevel(),...readVitals()};})(),
+      ...readRound(rows), player:(()=>{const h=heroChoice(renderedStyle);return {name:h.name,char:h.id,job:h.job,warmElements:h.warmElements,level:readPlayerLevel(),...readVitals()};})(),
       heroOptions:HERO_JOB_ORDER.map(id=>({id,label:JOB_LABELS[id]||id})), heroSetting:{char:settings.heroChar}, monsters,
       completion:readCompletion(cards.length>0),
       completionAction:completionControl()?.kind || '',
@@ -1032,7 +1034,7 @@
   // 섀도 DOM 경계를 넘어 조상 관계를 확인
   function inside(host,el){ for(let cur=el;cur;cur=cur.parentElement||(cur.getRootNode&&cur.getRootNode().host)||null){ if(cur===host) return true; } return false; }
   function setImp(el,k,v){ if(el.style.getPropertyValue(k)!==v||el.style.getPropertyPriority(k)!=='important') el.style.setProperty(k,v,'important'); }
-  function liftJpx(){
+  function liftJpx(statusRead=false){
     if (!overlay?.isConnected) return null;
     // 0.16.47: JPX 위젯(#ctrl-widget)을 먼저 — 언어와 상관없이 가장 정확하고 가볍다. 없을 때만 글자로 찾는다(옛 JPX·확장판)
     const widget=findJpxWidget();
@@ -1046,7 +1048,7 @@
       // 눌러서 Manual↔Auto 글자 폭이 바뀌면 다시 맞춘다
       host.addEventListener('click',jpxRefresh,true);
     }
-    jpxStatus();
+    if (!statusRead) jpxStatus();
     const target=jpxModeEl;
     // Keep the native control behind the iframe while a modal is open.
     setImp(host,'position','fixed');
@@ -1055,6 +1057,7 @@
     if(jpxView==='embed'){
       // Fully transparent layers can lose the native touch in mobile Chromium.
       setImp(host,'opacity','0.001');
+      setImp(host,'touch-action','manipulation');
       setImp(host,'transition','none');
       const park=()=>{
         setImp(host,'z-index','2147483645');
@@ -1063,6 +1066,12 @@
         return host;
       };
       if(!target || !inside(host,target) || !jpxRect || jpxRect.w<=0 || jpxRect.h<=0) return park();
+      // Most updates change text only. Leave a correctly aligned native hit area alone.
+      if (host.getAttribute('style') === jpxWrittenStyle && host.style.clipPath.startsWith('ellipse(')) {
+        const b=target.getBoundingClientRect(), o=overlay.getBoundingClientRect();
+        if (Math.abs(b.left-o.left-jpxRect.x)<.5 && Math.abs(b.top-o.top-jpxRect.y)<.5 &&
+            Math.abs(b.width-jpxRect.w)<.5 && Math.abs(b.height-jpxRect.h)<.5) return host;
+      }
       // 변환 없는 상태에서 글자 위치를 잰 뒤, 그 글자가 우리 버튼을 꼭 덮도록 늘리고 옮긴다
       for(const k of ['transform','clip-path','max-height','overflow']) host.style.removeProperty(k);
       setImp(host,'left','0px'); setImp(host,'top','0px'); setImp(host,'right','auto'); setImp(host,'bottom','auto');
@@ -1078,7 +1087,7 @@
       setImp(host,'clip-path',`ellipse(${tr.width/2}px ${tr.height/2}px at ${lx+tr.width/2}px ${ly+tr.height/2}px)`);
       setImp(host,'cursor','pointer');
     } else {
-      for(const k of ['transform','clip-path','opacity','transform-origin','left','top','cursor']) host.style.removeProperty(k);
+      for(const k of ['transform','clip-path','opacity','transform-origin','left','top','cursor','touch-action']) host.style.removeProperty(k);
       setImp(host,'right','calc(env(safe-area-inset-right) + 18px)'); setImp(host,'bottom','calc(env(safe-area-inset-bottom) + 194px)');
       setImp(host,'left','auto'); setImp(host,'top','auto');
       setImp(host,'border-radius','14px'); setImp(host,'overflow','auto'); setImp(host,'max-height','calc(100dvh - 211px)'); setImp(host,'box-shadow','0 0 0 3px #ffd36a, 0 12px 30px #000c');
@@ -1088,13 +1097,34 @@
   }
   let jpxInput=0;
   function jpxPress(){ ++jpxInput; if (jpxView==='embed') post('jpx-press'); }
+  let jpxFallback, jpxFrame;
+  // Read the actual mode. Never predict it or replay the user's tap.
+  function refreshWidget() {
+    if (!uiReady || !overlay?.isConnected || !jpxHost?.isConnected ||
+        !latestState?.jpx || !latestState.jpxPanel) { scheduleSync(); return; }
+    const jpx = jpxStatus();
+    if (!jpx || !jpxModeEl || !inside(jpxHost,jpxModeEl)) { scheduleSync(); return; }
+    const previous = latestState.jpx;
+    if (previous.mode !== jpx.mode || previous.delay !== jpx.delay || previous.stop !== jpx.stop) {
+      latestState.jpx = jpx;
+      post('jpx-status', {jpx, jpxPanel:{view:jpxView}});
+      lastPostedSignature = JSON.stringify(latestState);
+    }
+    if ((readJpxStyle() || '') !== renderedStyle) scheduleSync();
+    liftJpx(true);
+  }
+  function scheduleWidget() {
+    if (!jpxFrame) jpxFrame=requestAnimationFrame(()=>{ jpxFrame=0; refreshWidget(); });
+  }
   function jpxRefresh(){
-    const host=jpxHost;
-    for(const ms of [60,250,700]) setTimeout(()=>{
-      if (host===jpxHost && overlay) scheduleSync();
-    },ms);
+    // The body observer cannot see changes inside shadow roots.
+    scheduleWidget();
+    clearTimeout(jpxFallback);
+    jpxFallback=setTimeout(refreshWidget,750);
   }
   function dropJpx(){
+    clearTimeout(jpxFallback);
+    cancelAnimationFrame(jpxFrame); jpxFrame=0;
     if(!jpxHost) return;
     jpxHost.removeEventListener('pointerdown',jpxPress,true);
     jpxHost.removeEventListener('click',jpxRefresh,true);
@@ -1231,7 +1261,7 @@
   function closeOverlay() {
     dismissedForPage=true;
     if(timer) clearInterval(timer); timer=undefined;
-    pageObserver?.disconnect(); pageObserver=undefined; window.removeEventListener('jpx_ctrlWidget_update',scheduleSync);
+    pageObserver?.disconnect(); pageObserver=undefined; window.removeEventListener('jpx_ctrlWidget_update',scheduleWidget);
      lastPostedSignature=''; lastHp=new Map(); hpDrop=new Map();
     if(frame) frame.removeEventListener('load',onFrameLoad);
     window.removeEventListener('message',onMessage);
@@ -1355,13 +1385,24 @@
     dockJpx(); sync();
     // 0.5초 폴링 대신 전투 화면이 실제로 바뀔 때만 갱신한다. 횡스크롤 화면은 body 밖에 있어 자기 변경에는 반응하지 않는다.
     pageObserver=new MutationObserver(records => {
-      // Repositioning the real JPX click target is our own UI work. Do not let
-      // those style writes schedule the next frame forever (60 syncs/second).
-      if (records.some(record => !(record.type === 'attributes' && record.attributeName === 'style' &&
-        record.target === jpxHost && record.target.getAttribute('style') === jpxWrittenStyle))) scheduleSync();
+      let widgetChanged=false, battleChanged=false;
+      for (const record of records) {
+        if (record.attributeName==='style' && record.target===jpxHost &&
+            jpxHost?.getAttribute('style')===jpxWrittenStyle) continue;
+        if (jpxHost && jpxHost.contains(record.target)) {
+          widgetChanged=true;
+          if (jpxHost.querySelector('#battle_right,#textlog')) battleChanged=true;
+        }
+        else battleChanged=true;
+      }
+      if (widgetChanged) {
+        cancelAnimationFrame(jpxFrame); jpxFrame=0;
+        refreshWidget();
+      }
+      if (battleChanged) scheduleSync();
     });
     pageObserver.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','width','src','class','data-battle-state','aria-pressed','hidden','disabled','aria-disabled']});
-    window.addEventListener('jpx_ctrlWidget_update',scheduleSync);
+    window.addEventListener('jpx_ctrlWidget_update',scheduleWidget);
     // 놓친 변경을 대비한 느린 안전 갱신(변화가 없으면 메시지를 보내지 않음)
     timer=setInterval(scheduleSync,3000);
   }
@@ -1370,7 +1411,7 @@
   // 매크로 확인(포니 퀴즈)이 뜨면 화면을 비켜 준다
   const riddleUp=()=>{ const r=document.getElementById('riddlemaster'); if(!r) return false; const b=r.getBoundingClientRect(); return b.height>40 && b.width>100 && getComputedStyle(r).visibility!=='hidden' && Boolean(r.querySelector('img,input')); };
   function battlePresent(){ return gameCards().length>0 && !riddleUp(); }
-  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.16', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
+  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.17', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
   function autoOpen(){ if(document.documentElement.dataset.hvBattleView==='hvss' || document.getElementById('hvss-overlay')) { if(host) host.style.display=battlePresent()?'':'none'; return; }  // 횡스크롤이 열려 있으면 양보
     if(nativeResultView && !readCompletion()) { nativeResultView=false; dismissedForPage=false; } if(!overlay && !dismissedForPage && battlePresent()) openOverlay(); if(host) host.style.display=battlePresent()?'':'none'; }
   let host;

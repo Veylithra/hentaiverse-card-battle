@@ -532,20 +532,7 @@ function applyState(state) {
   }
   hitVoiceOn = state.hitVoice !== false;
   { const hv = $('#hit-voice'); if (hv && hv.checked !== hitVoiceOn) hv.checked = hitVoiceOn; }
-  // JPX
-  const jpx = state.jpx, jb = $('#jpx-main');
-  updateActions(jpx, state.jpxPanel);
-  jb.hidden = !jpx; $('#jpx-panel').hidden = !state.jpxPanel;
-  setText($('#jpx-panel'), state.jpxPanel?.view === 'full' ? 'JPX 창 닫기' : 'JPX 창');
-  if (jpx) {
-    const mode = /AUTO/.test(jpx.mode) ? 'AUTO' : /MANUAL/.test(jpx.mode) ? 'MANUAL' : 'JPX';
-    setText($('#jpx-mode'), mode); setText($('#jpx-delay'), jpx.delay ? `${jpx.delay}ms` : '—');
-    jb.classList.toggle('mode-auto', mode === 'AUTO');
-    const stop = String(jpx.stop || '').trim(); jb.classList.toggle('jpx-stop', !!stop);
-    if (stop) setText($('#jpx-delay'), '멈춤');
-    jb.title = stop ? `JPX 멈춤: ${stop}` : 'JPX 수동/자동 전환';
-  }
-  reportJpxRect();
+  renderJpx(state);
   // 소리
   soundEnabled = state.soundEnabled !== false;
   $('#sound-toggle').classList.toggle('is-off', !soundEnabled);
@@ -878,6 +865,23 @@ function onEvent(event) {
 document.querySelectorAll('.act[data-cmd]').forEach(b => b.addEventListener('click', () => post('command', { key: b.dataset.cmd })));
 $('#jpx-main').addEventListener('click', () => post('jpx-toggle'));
 $('#jpx-panel').addEventListener('click', () => post('jpx-panel'));
+function renderJpx(state) {
+  // JPX
+  const jpx = state.jpx, jb = $('#jpx-main');
+  updateActions(jpx, state.jpxPanel);
+  jb.hidden = !jpx; $('#jpx-panel').hidden = !state.jpxPanel;
+  setText($('#jpx-panel'), state.jpxPanel?.view === 'full' ? 'JPX 창 닫기' : 'JPX 창');
+  if (jpx) {
+    const mode = /AUTO/.test(jpx.mode) ? 'AUTO' : /MANUAL/.test(jpx.mode) ? 'MANUAL' : 'JPX';
+    setText($('#jpx-mode'), mode); setText($('#jpx-delay'), jpx.delay ? `${jpx.delay}ms` : '—');
+    jb.classList.toggle('mode-auto', mode === 'AUTO');
+    const stop = String(jpx.stop || '').trim(); jb.classList.toggle('jpx-stop', !!stop);
+    if (stop) setText($('#jpx-delay'), '멈춤');
+    jb.title = stop ? `JPX 멈춤: ${stop}` : 'JPX 수동/자동 전환';
+  }
+  reportJpxRect();
+}
+let pressTimer;
 function reportJpxRect() {
   const jb = $('#jpx-main');
   if (jb.hidden || actionDock.hidden) return;
@@ -980,8 +984,16 @@ addEventListener('message', event => {
   }
   if (type === 'hv-side-scroll:state') applyState(event.data);
   if (type === 'hv-side-scroll:sfx') playSfx(String(event.data.name), event.data);
-  if (type === 'hv-side-scroll:jpx-press') { restart($('#jpx-main'), 'pressed', 220); unlockAudio(); }
-  if (type === 'hv-side-scroll:gesture') unlockAudio();
+  if (type === 'hv-side-scroll:jpx-status') {
+    if (lastState) { lastState.jpx = event.data.jpx; lastState.jpxPanel = event.data.jpxPanel; }
+    renderJpx(event.data);
+  }
+  if (type === 'hv-side-scroll:jpx-press') {
+    clearTimeout(pressTimer);
+    modeButton.classList.add('pressed');
+    pressTimer=setTimeout(()=>modeButton.classList.remove('pressed'),130);
+  }
+  if (type === 'hv-side-scroll:gesture' && audio?.state !== 'running') unlockAudio('relay');
   if (type === 'hv-side-scroll:events' && Array.isArray(event.data.events)) event.data.events.forEach(onEvent);
 });
 fit();

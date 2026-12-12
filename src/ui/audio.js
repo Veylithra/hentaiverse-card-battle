@@ -2,6 +2,7 @@
 // ── 효과음 (전투 화면에서 직접 재생). 브라우저는 사용자가 화면을 한 번 눌러야 소리를 허용한다. ──
 let audio, noiseBuf, soundEnabled = true;
 const lastSfx = new Map();
+let audioWarmQueued = false;
 function unlockAudio(event) {
   // Keep the hint under the finger until click so a slot below cannot receive the tap.
   if (event?.target?.id === 'sound-hint' && event.type !== 'click') return;
@@ -10,8 +11,14 @@ function unlockAudio(event) {
   if (!audio || audio.state === 'closed') audio = new Ctx();
   if (audio.state === 'suspended') audio.resume().then(updateSoundHint).catch(() => {});
   updateSoundHint();
-  warmPack();
-  prepareReverb();
+  if (event === 'relay') {
+    // Keep browser audio activation on the gesture. Decode after button feedback.
+    if (!audioWarmQueued) {
+      audioWarmQueued = true;
+      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 32));
+      idle(() => { audioWarmQueued = false; warmPack(); prepareReverb(); }, {timeout:150});
+    }
+  } else { warmPack(); prepareReverb(); }
 }
 setTimeout(warmSounds, 400); // 화면이 열리면 쉬는 시간에 효과음 데이터를 하나씩 만든다
 function updateSoundHint() {
@@ -266,7 +273,7 @@ function sound(name) {
 function warmSounds() {
   if (!recipes) buildBank();
   if (!bank) bank = {};
-  const left = Object.keys(recipes).filter(k => !pcm[k]);
+  const left = Object.keys(recipes).filter(k => !pcm[k] && !packFile(k));
   if (!left.length) return;
   const idle = window.requestIdleCallback || (fn => setTimeout(fn, 120));
   idle(() => { pcm[left[0]] = recipes[left[0]](); warmSounds(); }, { timeout: 3000 });
