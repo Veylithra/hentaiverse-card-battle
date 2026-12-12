@@ -3,10 +3,18 @@
 HentaiVerse 전투 화면을 타로카드 카드게임 화면으로 바꿔 보여 주는 유저스크립트입니다.
 [핸버스 횡스크롤](https://github.com/Veylithra/hentaiverse-side-scroll)의 엔진(페이지 읽기, 버튼 연결, JPX 연동, 효과음·배경음악, 캐릭터 그림)을 그대로 쓰고 화면만 새로 만들었습니다.
 
-## 설치
-Tampermonkey / Violentmonkey에서 아래 주소를 엽니다.
+![전투 화면](docs/battle.gif)
 
-https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
+[전투 영상 (mp4)](docs/battle.mp4)
+
+## 설치
+Tampermonkey / Violentmonkey에서 쓰는 언어 하나만 설치합니다.
+
+- 한국어: [HentaiVerse Card Battle](https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js)
+- English: [HentaiVerse Card Battle (English)](https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.en.user.js)
+- 日本語: [HentaiVerse Card Battle (日本語)](https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.ja.user.js)
+- 简体中文: [HentaiVerse Card Battle (简体中文)](https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.zh-CN.user.js)
+- 繁體中文: [HentaiVerse Card Battle (繁體中文)](https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.zh-TW.user.js)
 
 ## 화면
 - 위 왼쪽: 프로필(HP/MP/SP), 버프, 행동 로그, 퀵바
@@ -20,12 +28,13 @@ https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/He
 
 ## 빌드
 ```
-node tools/build.cjs
+for L in ko en ja zh-CN zh-TW; do HVS_LANG=$L node tools/build.cjs; done
 ```
-`src/` 와 `assets/` 를 묶어 `dist/HentaiVerse-Card-Battle.user.js` 한 파일을 만듭니다.
+`src/` 와 `assets/` 를 묶어 언어별 `dist/HentaiVerse-Card-Battle{,.en,.ja,.zh-CN,.zh-TW}.user.js` 를 만듭니다. 번역표는 `tools/i18n.cjs`(한국어 원문 → 각 언어, 원문을 못 찾으면 빌드가 멈춤).
 캐릭터 그림 묶음은 횡스크롤 저장소에 올라간 것을 받아 씁니다. 카드 그림은 dist/packs/cardfx.json, 맵·효과음·몬스터 그림은 dist/packs/assets/ 에 나뉘어 처음 한 번만 받습니다.
 
 ## 바뀐 점
+- 0.8.1: 영어·일본어·简体中文·繁體中文판 추가(언어마다 따로 설치, 에셋 묶음은 같이 씀). 전투 영상(docs/battle.gif·mp4).
 - 0.8.0: 에셋 분리 — 설치 파일 2.5MB → 1.2MB. 맵(홀 배경·음악)·효과음·몬스터 그림을 dist/packs/assets/*.json 묶음으로 나눠 필요할 때 받고 브라우저(IndexedDB 'hvcb-assets')에 보관. 설정에 리소스 관리 추가: 메인·부클래스·추가 직업, 맵, 효과음을 골라 나머지는 지움. assets/에 맵(bgm·stages·cardfx/hall-<맵>)이나 효과음 폴더를 더 넣고 빌드하면 맵 버튼·효과음 목록·리소스 관리에 저절로 항목이 생김(이름은 assets/maps.json).
 - 0.7.0: 버프칸 여러 줄(PC 3줄·폰 2줄, 넘치면 +N)과 줄 수에 맞춰 행동 로그·퀵바·몬스터 카드를 내림. 숲길·던전·신전 TCG 대전장 배경 3종(ChatGPT)을 맵·배경음악과 함께 바뀌게.
 - 0.6.1: 스킬·치명타 컷인도 새 직업 일러스트로(설정에서 직업 일러스트를 끄면 예전 6프레임 캐릭터).

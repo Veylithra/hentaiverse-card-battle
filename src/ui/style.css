@@ -461,3 +461,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .res-box.is-busy .res-status{color:#ffe08a}.res-box.is-busy button{opacity:.55;pointer-events:none}
 .sheet{max-height:calc(100% - 90px);overflow:auto}
 .res-box .row2 button{flex:1;font-size:12px}
+
+/* 언어별: 일본어 행동 버튼 글자가 길어 줄바꿈되지 않게 */
+html[lang="ja"] .act span{white-space:nowrap;letter-spacing:-.05em;font-size:.84em}

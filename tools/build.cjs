@@ -3,8 +3,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 // HVS_LANG=ko|en|ja|zh-CN|zh-TW 로 언어별 독립 설치 스크립트를 빌드한다.
-const LANG = process.env.HVS_LANG || 'ko';  // 카드배틀은 우선 한국어만
-const EN_I18N = null;
+const LANG = process.env.HVS_LANG || 'ko';
+const EN_I18N = LANG === 'ko' ? null : require('./i18n.cjs')(LANG);  // 한국어 원문 → 각 언어 (tools/i18n.cjs)
 const LOCALE_I18N = null;
 if (!['ko', 'en', 'ja', 'zh-CN', 'zh-TW'].includes(LANG)) throw new Error(`Unsupported HVS_LANG: ${LANG}`);
 function tr(text, list, strict = true) {
@@ -97,7 +97,7 @@ fs.mkdirSync(path.join(root, 'dist/packs'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist/packs/cardfx.json'), cardPackBody);
 // 카드배틀 전용 그림이 있는 몬스터는 옛 그림을 빼고 표시만 남긴다('x')
 const ownN = k => cardPack[`n-${k}`], ownO = k => cardPack[`o-${k}`];
-const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => read('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
+const js = readSrc('src/ui/app.js').replace('/*@AUDIO@*/', () => readSrc('src/ui/audio.js')).replace('__HVS_STAGES__', JSON.stringify(stages)).replace('__HVS_BGM__', JSON.stringify(bgm)).replace('__HVS_FX__', JSON.stringify(fx)).replace('__HVS_SOUNDS__', JSON.stringify(sounds)).replace('__HVS_CARDFX__', JSON.stringify(cardfx));
 const portrait = data('assets/placeholders/monster-portrait-pixel-tall.svg');
 const silhouette = data('assets/placeholders/monster-shadow-walk-2f.svg');
 html = html.replace('<link rel="stylesheet" href="style.css">', `<style>\n${css}\n</style>`)
