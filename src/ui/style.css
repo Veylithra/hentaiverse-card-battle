@@ -16,7 +16,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .table-ring{position:absolute;inset:60px 90px;border-radius:50%;border:1px solid rgba(233,194,122,.28);box-shadow:inset 0 0 0 26px transparent,inset 0 0 0 27px rgba(233,194,122,.14)}
 .table-rune{position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(233,194,122,.08) 0 1deg,transparent 1deg 15deg);-webkit-mask:radial-gradient(ellipse at 50% 50%,transparent 38%,#000 40%,#000 70%,transparent 72%);mask:radial-gradient(ellipse at 50% 50%,transparent 38%,#000 40%,#000 70%,transparent 72%)}
 
-.panel,.pill,.ib,.stat,.sheet{background:var(--glass);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,240,200,.08);backdrop-filter:blur(6px)}
+.panel,.pill,.ib,.stat,.sheet{background:var(--glass);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,240,200,.08)}
+.sheet{backdrop-filter:blur(6px)}
 
 /* 프로필 */
 .profile{left:16px;top:12px;width:470px;height:118px;display:flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;border-radius:60px 18px 18px 60px;background:linear-gradient(90deg,rgba(40,26,66,.92),rgba(28,18,46,.85));border:2px solid var(--gold2);box-shadow:0 10px 28px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,240,200,.15)}
@@ -266,18 +267,18 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* ── 컷인 ── */
 .cutin{left:0;top:0;width:100%;height:100%;z-index:28;pointer-events:none;overflow:hidden;contain:layout paint}
 .ci-band{position:absolute;left:-10%;width:120%;top:calc(50% - 130px);height:260px;transform:rotate(-7deg);overflow:hidden;
-  background:linear-gradient(90deg,rgba(20,10,40,.96),color-mix(in srgb,var(--c2) 55%,#1a0f2e) 55%,rgba(20,10,40,.96));
   border-block:4px solid var(--c1);box-shadow:0 0 20px var(--c2),0 0 0 2px rgba(0,0,0,.5);will-change:transform;animation:ciBand .7s cubic-bezier(.2,.9,.2,1) forwards}
 @keyframes ciBand{0%{transform:rotate(-7deg) translateX(-30%) scaleY(.04)}14%{transform:rotate(-7deg) translateX(0) scaleY(1)}78%{transform:rotate(-7deg) translateX(2%) scaleY(1)}100%{transform:rotate(-7deg) translateX(14%) scaleY(0)}}
+.ci-band>canvas{position:absolute;inset:0;width:100%;height:100%}
 .ci-lines{position:absolute;inset:0 -92px 0 0;background:repeating-linear-gradient(90deg,transparent 0 38px,rgba(255,255,255,.16) 38px 41px,transparent 41px 90px,rgba(255,255,255,.08) 90px 92px);will-change:transform;animation:ciLines .25s linear infinite}
 @keyframes ciLines{to{transform:translateX(-92px)}}
 /* 상반신: 그림을 띠보다 크게 키우고 머리~가슴만 보이게 */
-@keyframes ciHero{0%{opacity:0;translate:-260px 0;scale:1.15}16%{opacity:1;translate:0 0;scale:1}78%{opacity:1;translate:30px 0}100%{opacity:0;translate:160px 0}}
-.ci-word{position:absolute;right:16%;top:50%;transform:translateY(-62%) skewX(-12deg);font:900 italic 96px/1 var(--font);letter-spacing:.02em;color:#fff;-webkit-text-stroke:5px var(--c2);paint-order:stroke fill;text-shadow:0 0 16px var(--c2),0 8px 0 rgba(0,0,0,.55);will-change:transform,opacity;animation:ciWord .7s cubic-bezier(.2,1.4,.3,1) forwards}
-@keyframes ciWord{0%{opacity:0;scale:2.2}18%{opacity:1;scale:1}78%{opacity:1;translate:-14px 0}100%{opacity:0;translate:60px 0}}
-.ci-name{position:absolute;right:17%;bottom:30px;font:800 22px/1 var(--font);letter-spacing:.2em;color:var(--c1);text-shadow:0 2px 4px #000;animation:ciWord .7s ease-out forwards}
+@keyframes ciHero{0%{opacity:0;transform:translateX(-260px) rotate(7deg) scale(calc(1.15 * var(--portrait-scale)))}16%{opacity:1;transform:translateX(0) rotate(7deg) scale(var(--portrait-scale))}78%{opacity:1;transform:translateX(30px) rotate(7deg) scale(var(--portrait-scale))}100%{opacity:0;transform:translateX(160px) rotate(7deg) scale(var(--portrait-scale))}}
+.ci-word{position:absolute;right:16%;top:50%;--label:translateY(-62%) skewX(-12deg);font:900 italic 96px/1 var(--font);letter-spacing:.02em;color:#fff;-webkit-text-stroke:5px var(--c2);paint-order:stroke fill;text-shadow:0 0 16px var(--c2),0 8px 0 rgba(0,0,0,.55);will-change:transform,opacity;animation:ciWord .7s cubic-bezier(.2,1.4,.3,1) forwards}
+@keyframes ciWord{0%{opacity:0;transform:translateX(0) scale(2.2) var(--label)}18%{opacity:1;transform:translateX(0) scale(1) var(--label)}78%{opacity:1;transform:translateX(-14px) scale(1) var(--label)}100%{opacity:0;transform:translateX(60px) scale(1) var(--label)}}
+.ci-name{--label:translateY(0);will-change:transform,opacity;position:absolute;right:17%;bottom:30px;font:800 22px/1 var(--font);letter-spacing:.2em;color:var(--c1);text-shadow:0 2px 4px #000;animation:ciWord .7s ease-out forwards}
 .cutin.crit .ci-word{color:#fff4c0}
-.pv .ci-band{top:calc(50% - 110px);height:220px}.pv .ci-word{font-size:52px;right:6%}.pv .ci-name{font-size:15px;right:7%;bottom:22px}
+.pv .ci-band{top:calc(50% - 110px);height:220px}.pv .ci-word{font-size:52px;right:12%}.pv .ci-name{font-size:15px;right:13%;bottom:40px}
 .ml .ci-band{top:calc(50% - 110px);height:220px}
 
 /* ── 카드 뒷면 · 드로우 ── */
@@ -298,26 +299,29 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* ── 홀로그램(네임드) · 광택 ── */
 .holo,.glare{position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit}
 .holo{display:none}
-.foe.named .holo{display:block;opacity:.55;mix-blend-mode:color-dodge;background:linear-gradient(115deg,transparent 25%,rgba(255,80,200,.55) 38%,rgba(80,240,255,.55) 46%,rgba(255,250,120,.55) 54%,rgba(140,255,160,.45) 60%,transparent 72%);background-size:260% 260%;animation:holo 3.2s linear infinite}
-.foe.named.tilt .holo{animation:none;background-position:var(--mx) var(--my);opacity:.8}
+.foe.named .holo{display:block;opacity:.55;mix-blend-mode:color-dodge;background:linear-gradient(115deg,transparent 25%,rgba(255,80,200,.55) 38%,rgba(80,240,255,.55) 46%,rgba(255,250,120,.55) 54%,rgba(140,255,160,.45) 60%,transparent 72%);inset:0 auto auto 0;width:260%;height:260%;animation:foilSweep 3.2s linear infinite}
+@keyframes foilSweep{from{transform:translate(-61.54%,-61.54%)}to{transform:translate(36.92%,36.92%)}}
+.foe.named.tilt .holo{animation:none;inset:0;width:auto;height:auto;background-size:260% 260%;background-position:var(--mx) var(--my);opacity:.8}
 @keyframes holo{0%{background-position:100% 100%}100%{background-position:-60% -60%}}
-.foe.named::before{content:"";position:absolute;inset:-3px;border-radius:14px;z-index:-1;background:conic-gradient(from var(--ang,0deg),#ff6ad5,#ffd36a,#6af0ff,#a46aff,#ff6ad5);filter:blur(5px);opacity:.85;animation:spin 3s linear infinite}
-@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
-@keyframes spin{to{--ang:360deg}}
-.foe.named.dead::before,.foe.named.dead .holo{display:none}
+/* 그라데이션 각도를 매 프레임 다시 그리지 않고 카드 안에서 회전한다. */
+.prism{display:none}
+.foe.named:not(.dead) .prism{display:block;position:absolute;inset:-3px;border-radius:14px;z-index:-1;pointer-events:none;overflow:hidden;filter:blur(5px);opacity:.85}
+.prism::before{content:"";position:absolute;width:185%;aspect-ratio:1;left:50%;top:50%;background:conic-gradient(#ff6ad5,#ffd36a,#6af0ff,#a46aff,#ff6ad5);animation:prismTurn 3s linear infinite}
+@keyframes prismTurn{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(1turn)}}
+.foe.named.dead .holo{display:none}
 .glare{opacity:0;transition:opacity .2s;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.38),transparent 45%);mix-blend-mode:soft-light}
 .foe.tilt .glare{opacity:1}
 .foe.tilt{z-index:5}
 .foe.dead{rotate:none !important}
 /* ── WARNING 컷인 ── */
-.cutin.warn .ci-band{background:linear-gradient(90deg,rgba(40,4,10,.97),rgba(120,10,30,.95) 50%,rgba(40,4,10,.97));animation-duration:1s}
+.cutin.warn .ci-band{animation-duration:1s}
 .cutin.warn .ci-word{color:#fff;-webkit-text-stroke-color:#c0001e;letter-spacing:.08em;right:12%;animation:ciWarn 1s ease-out forwards}
-@keyframes ciWarn{0%{opacity:0;scale:2}10%{opacity:1;scale:1}20%,40%,60%{opacity:1}30%,50%{opacity:.35}85%{opacity:1}100%{opacity:0}}
+@keyframes ciWarn{0%{opacity:0;transform:scale(2) var(--label)}10%,20%,40%,60%,85%{opacity:1;transform:scale(1) var(--label)}30%,50%{opacity:.35}100%{opacity:0;transform:scale(1) var(--label)}}
 .cutin.warn .ci-name{animation-duration:1s;color:#ffe2a0}
 .ci-tape{position:absolute;left:0;right:0;height:22px;top:6px;background:repeating-linear-gradient(-45deg,#ffd000 0 18px,#111 18px 36px);opacity:.9;box-shadow:0 238px 0 0 transparent}
 .ci-tape::after{content:"";position:absolute;left:0;right:0;height:22px;top:204px;background:inherit}
 .pv .ci-tape::after,.ml .ci-tape::after{top:164px}
-.ci-mon{position:absolute;left:12%;top:8%;height:84%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:10px;border:3px solid #ffe2a0;transform:rotate(7deg);box-shadow:0 0 16px #ff2a48;will-change:transform,opacity;animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
+.ci-mon{position:absolute;left:12%;top:8%;height:84%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;--portrait-scale:1;box-shadow:0 0 0 3px #ffe2a0,0 0 16px #ff2a48;will-change:transform,opacity;animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
 /* ── 장식 홀 배경 ── */
 .room-art.hall+.room-tint{opacity:.72}
 .room-art.hall{inset:0;filter:brightness(.72) saturate(1);transform:none;transition:filter .6s}
@@ -369,9 +373,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* 컷인: 직업 일러스트를 띠 높이에 맞춰 크게 잘라 상반신만(얼굴~가슴) */
 .ci-card{position:absolute;left:14%;top:0;height:100%;width:22%;object-fit:cover;object-position:50% 20%;
-  clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);transform:rotate(7deg) scale(1.15);transform-origin:50% 50%;
+  clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);--portrait-scale:1.15;
   box-shadow:0 0 10px var(--c2);will-change:transform,opacity;animation:ciHero .7s cubic-bezier(.15,.9,.2,1) forwards}
-.ci-band::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 transparent}
 .pv .ci-card{left:2%;width:52%}
 
 /* ── 버프칸 여러 줄: 줄 수(--brows)만큼 로그·퀵바를 내린다 ── */
@@ -395,7 +398,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* 맵 전용 배경일 때: 배경이 보이도록 보라 물들임을 줄이고, 테이블을 반투명하게·맵 색으로 */
 .room-art.hall.own{filter:brightness(.9) saturate(1.05)}
 .room-art.hall.own+.room-tint{opacity:.38}
-.app.ownbg .table{background:radial-gradient(ellipse at 50% 45%,rgba(var(--tb),.28),rgba(var(--tb),.42) 55%,rgba(20,12,34,.62) 82%);backdrop-filter:blur(2px)}
+.app.ownbg .table{background:radial-gradient(ellipse at 50% 45%,rgba(var(--tb),.28),rgba(var(--tb),.42) 55%,rgba(20,12,34,.62) 82%)}
 .app{--tb:72,48,120}
 .app[data-map="forest"]{--tb:20,70,60}
 .app[data-map="cave"]{--tb:50,34,110}

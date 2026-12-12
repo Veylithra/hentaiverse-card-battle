@@ -91,10 +91,11 @@ function cardLater(fn, ms) {
 function discardCards() {
   for (const timer of cardTimers) clearTimeout(timer);
   cardTimers.clear(); drawQueue = 0; drawResetAt = 0;
-  for (const el of [...cards.values(), ...app.querySelectorAll(':scope > .ghost, :scope > .cutin')]) {
+  for (const el of [...cards.values(), ...app.querySelectorAll(':scope > .ghost')]) {
     for (const a of el.getAnimations({ subtree: true })) { a.onfinish = null; a.oncancel = null; a.cancel(); }
     el.remove();
   }
+  for (const view of cutInViews.values()) { view.timer = null; view.el.remove(); }
   cards.clear(); sigFoes = '';
 }
 function pileCenter(sel) {
@@ -157,12 +158,8 @@ let warnedRound = -1;
 function warnCutIn(m) {
   if (!cutinOn || lowFx() || warnedRound === lastRound) return;
   warnedRound = lastRound; cutinAt = performance.now();
-  const el = document.createElement('div'); el.className = 'cutin warn';
-  el.style.setProperty('--c1', '#ffe2a0'); el.style.setProperty('--c2', '#ff2a48');
-  el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><i class="ci-tape"></i><img class="ci-mon" alt=""><b class="ci-word">WARNING</b><span class="ci-name">${esc(m.name || 'NAMED')}</span></div>`;
-  el.querySelector('img').src = cardArt(m);
-  app.append(el); playBuf('named', .7);
-  setTimeout(() => el.remove(), 1000);
+  showCutIn('warn', cardArt(m), 'WARNING', m.name || 'NAMED', '#ffe2a0', '#ff2a48');
+  playBuf('named', .7);
 }
 
 let targetId = '';
@@ -190,6 +187,11 @@ function renderFoes(list) {
     img.style.visibility = src ? '' : 'hidden';
     const hp = Number.isFinite(m.hp) ? Math.max(0, Math.min(100, m.hp)) : (isDead(m) ? 0 : 100);
     el.querySelector('.cbar').style.setProperty('--r', `${hp}%`);
+    if (isNamed(m) && !el.querySelector('.prism')) {
+      const glow = document.createElement('i');
+      glow.className = 'prism';
+      el.prepend(glow);
+    }
     el.classList.toggle('named', isNamed(m)); el.classList.toggle('own', Boolean(m.ownArt));
     FXP.aura(el, isNamed(m) && !isDead(m));
     const wasDead = el.classList.contains('dead');
@@ -552,7 +554,7 @@ function applyState(state) {
     $('#damage-layer').replaceChildren();
     discardCards();
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
-    fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
+    fxLayer.replaceChildren(); app.querySelectorAll(':scope > .drop').forEach(n => n.remove());
   }
   if (pendingSpell && (state.completion || pendingSpell.hits.some(hit =>
     !(state.monsters || []).some(m => m.id === hit.id && !isDead(m))))) releaseSpell(pendingSpell);
@@ -679,17 +681,59 @@ function healFx() {
 let cutinOn = true;
 let cutinAt = 0;
 const ELEM_NAME = { fire:'FIRE', cold:'FROST', elec:'THUNDER', wind:'GALE', holy:'HOLY', dark:'DARK', phys:'SKILL' };
+// 경고는 공격 중에도 겹칠 수 있어 따로 보관한다. 화면에서 떼면 CSS 애니메이션도 끝난다.
+const cutInViews = new Map();
+function cutInView(warn) {
+  if (cutInViews.has(warn)) return cutInViews.get(warn);
+  const el = document.createElement('div');
+  el.innerHTML = `<div class="ci-band"><canvas width="256" height="1"></canvas><i class="ci-lines"></i>${warn ? '<i class="ci-tape"></i>' : ''}<img class="${warn ? 'ci-mon' : 'ci-card'}" alt=""><b class="ci-word"></b><span class="ci-name"></span></div>`;
+  const view = { el, image: el.querySelector('img'), word: el.querySelector('b'), name: el.querySelector('span'),
+    ctx: el.querySelector('canvas').getContext('2d', { willReadFrequently: true }) };
+  if (!view.ctx) el.querySelector('.ci-band').style.backgroundColor = warn ? '#780a1e' : '#31194a';
+  cutInViews.set(warn, view);
+  return view;
+}
+// 긴 띠 전체에 그라데이션을 다시 칠하지 않고 색상이 바뀔 때만 한 줄을 갱신한다.
+function shadeCutIn(view, warn, color) {
+  if (view.color === color || !view.ctx) return;
+  view.color = color;
+  const ctx = view.ctx, gradient = ctx.createLinearGradient(0, 0, 256, 0);
+  const edge = warn ? 'rgba(40,4,10,.97)' : 'rgba(20,10,40,.96)';
+  // 기존 color-mix와 같은 비율로 속성색 55%와 #1a0f2e를 섞는다.
+  const rgb = [26, 15, 46].map((v, i) => Math.round(v * .45 + parseInt(color.slice(i * 2 + 1, i * 2 + 3), 16) * .55));
+  gradient.addColorStop(0, edge);
+  gradient.addColorStop(warn ? .5 : .55, warn ? 'rgba(120,10,30,.95)' : 'rgb(' + rgb.join(',') + ')');
+  gradient.addColorStop(1, edge);
+  ctx.clearRect(0, 0, 256, 1);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 256, 1);
+}
+function showCutIn(kind, src, word, name, light, color) {
+  const warn = kind === 'warn', view = cutInView(warn);
+  const { el, image } = view;
+  shadeCutIn(view, warn, color);
+  el.className = 'cutin ' + kind;
+  el.style.setProperty('--c1', light);
+  el.style.setProperty('--c2', color);
+  if (image.getAttribute('src') !== src) image.src = src;
+  setText(view.word, word);
+  setText(view.name, name);
+  app.append(el);
+  if (view.timer) {
+    clearTimeout(view.timer);
+    cardTimers.delete(view.timer);
+  }
+  view.timer = cardLater(() => { view.timer = null; el.remove(); }, warn ? 1000 : 700);
+}
 function cutIn(kind, element = 'phys') {
   const now = performance.now();
   const jobArt = realSrc(CARDFX[`j-${heroJob}`]);
   if (!cutinOn || lowFx() || now - cutinAt < 3500 || !jobArt) return;
   cutinAt = now;
   const col = ELEM_COLOR[element] || ELEM_COLOR.phys;
-  const el = document.createElement('div'); el.className = `cutin ${kind}`;
-  el.style.setProperty('--c1', col[0]); el.style.setProperty('--c2', kind === 'crit' ? '#ffb02e' : col[1]);
-  el.innerHTML = `<div class="ci-band"><i class="ci-lines"></i><img class="ci-card" alt=""><b class="ci-word">${kind === 'crit' ? 'CRITICAL!' : (ELEM_NAME[element] || 'SKILL') + '!'}</b><span class="ci-name">${esc($('#hero-name').textContent)}</span></div>`;
-  el.querySelector('.ci-card').src = jobArt;
-  app.append(el); setTimeout(() => el.remove(), 700);
+  const critical = kind === 'crit';
+  showCutIn(kind, jobArt, critical ? 'CRITICAL!' : (ELEM_NAME[element] || 'SKILL') + '!',
+    $('#hero-name').textContent, col[0], critical ? '#ffb02e' : col[1]);
 }
 
 // 내 카드가 대상으로 짧게 돌진(가로는 반쯤만)
@@ -791,6 +835,7 @@ function releaseSpell(spell) {
   if (!spell || pendingSpell !== spell) return;
   cancelSpell();
   if (spell.round !== lastRound || document.hidden) return;
+  if (spell.hits.length) FXP.hitBox($('#hero-card'), combatActors());
   cutIn('skill',spell.element);
   for (const event of spell.hits) presentHit(event);
 }
@@ -823,9 +868,10 @@ function onEvent(event) {
     releaseSpell(pendingSpell);
     if (saintMode) saintSkill03();
     if (event.action === 'skill') {
+      // 컷인을 붙이기 전에 이 프레임의 카드 위치를 한 번만 측정한다.
+      castFx(event.element);
       if (event.element && event.element !== 'phys' && Object.hasOwn(ELEM_FX,event.element) && !document.hidden) beginSpell(event.element);
       else { castSound(event.element); cutIn('skill', event.element); }
-      castFx(event.element);
     } else playSfx('swing');
     lungeTo(cards.get(targetId));
     return;
