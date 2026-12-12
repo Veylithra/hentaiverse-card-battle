@@ -219,7 +219,7 @@ function damageOn(el, amount, crit, cls = '') {
 
 let heroJob = '';
 // ── 내 카드 · 프로필 ──
-let heroSig = '';
+let heroSig = '', preparingHero = null;
 const JOB_TITLE = { 'shield-knight':'THE KNIGHT', 'two-handed':'THE WARRIOR', 'dagger-rogue':'THE ROGUE', katana:'THE SAMURAI', 'katana-warrior':'THE SAMURAI', mace:'THE PALADIN', 'mace-warrior':'THE PALADIN', saint:'THE SAINT',
   'fire-mage':'THE MAGICIAN', 'ice-mage':'THE MAGICIAN', 'lightning-mage':'THE MAGICIAN', 'wind-mage':'THE MAGICIAN', 'dark-witch':'THE WITCH', mage:'THE MAGICIAN' };
 function setHero(p) {
@@ -229,7 +229,10 @@ function setHero(p) {
   $('#hero-card').classList.toggle('wounded', Number.isFinite(p.hp?.ratio) && p.hp.ratio <= .3);
   if (art && art !== heroSig) {
     heroSig = art;
-    $('#hero-art').src = art;
+    const hero = $('#hero-art');
+    hero.src = art;
+    preparingHero = hero.decode ? hero.decode().catch(() => {}) : null;
+    preparingHero?.then(() => { if (heroSig === art) preparingHero = null; });
     $('#hero-card').classList.add('own');
     $('#avatar').style.backgroundImage = `url("${art}")`;
     $('#avatar').classList.add('own');
@@ -517,6 +520,7 @@ function applyState(state) {
   renderQuick(state.quick || []);
   renderBuffs(state.buffs || []);
   setHero(state.player);
+  warmElements(state.player);
   if (state.heroOptions) renderHeroOptions(state.heroOptions, state.heroSetting || {});
   saintMode = state.player?.char === 'saint';
   if (!effectsLoaded && 'fxLevel' in state) {
@@ -552,6 +556,7 @@ function applyState(state) {
   updateSoundHint();
   // 라운드
   if (round && round !== lastRound) {
+    cancelSpell();
     if (lastRound) { showBanner(`ROUND ${roman(round)}`); playSfx('round'); }
     log('✧', `ROUND ${roman(round)} 시작`, 'gold');
     lastRound = round; combo = 0; roundLoot = []; FXP.clearTransient(); FXP.clearDecals(); $('#loot')?.replaceChildren();
@@ -562,6 +567,8 @@ function applyState(state) {
     // 지난 라운드에 남은 연출 조각(불꽃·고리·그림자 카드·컷인)을 비운다: 라운드가 쌓여도 화면이 무거워지지 않게
     fxLayer.replaceChildren(); app.querySelectorAll(':scope > .ghost, :scope > .cutin, :scope > .drop').forEach(n => n.remove());
   }
+  if (pendingSpell && (state.completion || pendingSpell.hits.some(hit =>
+    !(state.monsters || []).some(m => m.id === hit.id && !isDead(m))))) releaseSpell(pendingSpell);
   renderFoes(state.monsters || []);
   // 결과창
   const ckey = state.completion ? `${round}|${state.completion}` : '';
@@ -759,22 +766,92 @@ function renderLootInResult() {
 
 // ── 이벤트(타격·피격·아이템·드랍) ──
 function nameOf(id) { return cards.get(id)?.querySelector('.name')?.textContent || '몬스터'; }
+// Only presentation waits. JPX, commands and incoming state keep running.
+const CUE_AFTER = 35, SPELL_LIMIT = 150;
+let pendingSpell = null, warmSignature = '';
+const spellArt = new Map();
+function prepareElement(element) {
+  if (!Object.hasOwn(ELEM_FX,element)) return Promise.resolve();
+  if (!spellArt.has(element)) {
+    const keys = element === 'phys' ? ['slash','cross'] : [element];
+    const work = FXP.prepareSpell([...keys,'spark','crit'], ELEM_COLOR[element]);
+    spellArt.set(element, work);
+    work.then(() => spellArt.set(element,null));
+  }
+  return spellArt.get(element);
+}
+function warmElements(player) {
+  const elements = player?.warmElements || [];
+  const signature = elements.join(',');
+  if (!signature || signature === warmSignature) return;
+  warmSignature = signature;
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 40));
+  const queue = [...elements];
+  function next() {
+    if (signature !== warmSignature || !queue.length) return;
+    prepareElement(queue.shift());
+    if (queue.length) idle(next);
+  }
+  idle(next);
+}
+function cancelSpell() {
+  if (!pendingSpell) return;
+  clearTimeout(pendingSpell.timer);
+  clearTimeout(pendingSpell.cue);
+  pendingSpell = null;
+}
+function releaseSpell(spell) {
+  if (!spell || pendingSpell !== spell) return;
+  cancelSpell();
+  if (spell.round !== lastRound || document.hidden) return;
+  cutIn('skill',spell.element);
+  for (const event of spell.hits) presentHit(event);
+}
+function beginSpell(element) {
+  const waiting = [prepareElement(element)];
+  if (cutinOn && !lowFx() && performance.now() - cutinAt >= 3500) waiting.push(preparingHero);
+  if (soundEnabled && audio?.state === 'running') waiting.push(loadPackSound(element),loadPackSound('crit'));
+  if (!waiting.some(Boolean)) { cutIn('skill', element); return; }
+  const spell = pendingSpell = {element, round:lastRound, hits:[], start:performance.now()};
+  const stillWaiting = () => pendingSpell === spell && performance.now()-spell.start < SPELL_LIMIT;
+  spell.cue = setTimeout(() => { if (stillWaiting()) castSound(element, stillWaiting); }, CUE_AFTER);
+  spell.timer = setTimeout(() => releaseSpell(spell), SPELL_LIMIT);
+  Promise.allSettled(waiting).then(() => releaseSpell(spell));
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) cancelSpell(); });
+addEventListener('pagehide', cancelSpell);
+
+function presentHit(event) {
+  const el = cards.get(event.id); if (!el) return;
+  hitFx(el, event);
+  damageOn(el, event.amount, event.critical);
+  hitSound(event.element, event.critical, event.action === 'normal');
+  const c = bumpCombo(), nm = esc(nameOf(event.id)); pendingCombo = c;
+  feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}${c > 1 ? ` · <em>${c} COMBO!</em>` : ''}`);
+  log(event.critical ? '✸' : '⚔', `${nm}에게 <b>${fmt(event.amount)}</b> 피해`);
+  if (c > 2 && c % 3 === 0) log('✦', `${c} COMBO!`, 'gold');
+}
 function onEvent(event) {
   if (event.kind === 'player-action') {
+    releaseSpell(pendingSpell);
     if (saintMode) saintSkill03();
+    if (event.action === 'skill') {
+      if (event.element && event.element !== 'phys' && Object.hasOwn(ELEM_FX,event.element) && !document.hidden) beginSpell(event.element);
+      else { castSound(event.element); cutIn('skill', event.element); }
+      castFx(event.element);
+    } else playSfx('swing');
     lungeTo(cards.get(targetId));
-    if (event.action === 'skill') { castSound(event.element); castFx(event.element); cutIn('skill', event.element); } else playSfx('swing');
     return;
   }
   if (event.kind === 'monster-hit') {
-    const el = cards.get(event.id); if (!el) return;
-    hitFx(el, event);
-    damageOn(el, event.amount, event.critical);
-    hitSound(event.element, event.critical, event.action === 'normal');
-    const c = bumpCombo(), nm = esc(nameOf(event.id)); pendingCombo = c;
-    feed(`<em>${nm}</em>에게 ${fmt(event.amount)} 피해${event.critical ? ' (치명타)' : ''}${c > 1 ? ` · <em>${c} COMBO!</em>` : ''}`);
-    log(event.critical ? '✸' : '⚔', `${nm}에게 <b>${fmt(event.amount)}</b> 피해`);
-    if (c > 2 && c % 3 === 0) log('✦', `${c} COMBO!`, 'gold');
+    if (pendingSpell && event.action !== 'normal' && (!event.element || event.element === pendingSpell.element) &&
+        performance.now() - pendingSpell.start < SPELL_LIMIT) {
+      pendingSpell.hits.push(event);
+      if (pendingSpell.hits.length >= 32) releaseSpell(pendingSpell);
+    } else {
+      releaseSpell(pendingSpell);
+      presentHit(event);
+    }
     return;
   }
   if (event.kind === 'player-hit') {
@@ -813,7 +890,7 @@ function reportJpxRect() {
 $('#sound-toggle').addEventListener('click', () => post('sound-toggle'));
 $('#refresh-button').addEventListener('click', () => post('refresh'));
 $('#settings-refresh').addEventListener('click', () => post('refresh'));
-$('#close-button').addEventListener('click', () => parent.postMessage({ type: 'hv-side-scroll-test:close' }, '*'));
+$('#close-button').addEventListener('click', () => { leaveMusic(); parent.postMessage({ type: 'hv-side-scroll-test:close' }, '*'); });
 const toggleSheet = (id, other) => { const p = $(id); p.hidden = !p.hidden; $(other).hidden = true; };
 $('#settings-button').addEventListener('click', () => toggleSheet('#settings-panel', '#deco'));
 $('#deco-button').addEventListener('click', () => toggleSheet('#deco', '#settings-panel'));
@@ -863,13 +940,13 @@ $('#cutin-toggle').addEventListener('change', e => {
   if (cutinOn) { cutinAt = 0; cutIn('skill', 'holy'); }
 });
 // 결과창
-const showNative = () => { result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };
+const showNative = () => { leaveMusic(); result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };
 $('#result-native').addEventListener('click', showNative);
 $('#result-text').addEventListener('click', showNative);
 $('#result-close').addEventListener('click', () => { result.hidden = true; resultDismissedFor = lastCompletion; post('continue'); });
 document.addEventListener('keydown', e => {
   if (!result.hidden && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#result-close').click(); }
-  if (e.key === 'Escape') parent.postMessage({ type: 'hv-side-scroll-test:close' }, '*');
+  if (e.key === 'Escape') { leaveMusic(); parent.postMessage({ type: 'hv-side-scroll-test:close' }, '*'); }
 });
 // 키 입력은 핸버스 페이지로 넘긴다(JPX·jpx-plus 단축키)
 for (const kind of ['keydown', 'keypress', 'keyup']) addEventListener(kind, e => {

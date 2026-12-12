@@ -50,17 +50,32 @@ const FXP = (() => {
     for (const key of queue) spriteBins.set(key, []);
     const idle = fn => window.requestIdleCallback ? window.requestIdleCallback(fn) : setTimeout(fn, 60);
     function prepare() {
-      const key = queue.shift(), bin = spriteBins.get(key);
-      if (!bin.length) {
-        const img = acquire(key);
-        if (img) {
-          bin.push(img);
-          if (img.decode) img.decode().catch(() => {});
-        }
-      }
+      preload(queue.shift());
       if (queue.length) idle(prepare);
     }
     idle(prepare);
+  }
+  const decoded = new Map();
+  function preload(key) {
+    if (decoded.has(key)) return decoded.get(key);
+    const bin = spriteBins.get(key);
+    if (!bin) return;
+    if (!bin.length) {
+      const img = acquire(key);
+      if (!img) return;
+      bin.push(img);
+    }
+    const img = bin[0];
+    const ready = img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+    decoded.set(key,ready);
+    return ready;
+  }
+  function prepareSpell(keys,colors) {
+    const ready = keys.map(preload);
+    texture(colors,false);
+    const key = 'circle' + colors[1];
+    if (!spriteBins.has(key)) spriteBins.set(key,[makeCircle(colors[1])]);
+    return Promise.all(ready);
   }
   function sprite(name, at, size, { rot = 0, dur = 520, cls = '', hue = 0 } = {}) {
     const img = acquire(name);
@@ -77,28 +92,29 @@ const FXP = (() => {
   const textures = new Map(), sparksLive = [], spares = [];
   // Keep the same 4-degree rays and glow. Rasterize each colour once at a
   // fixed size so animated scaling does not repaint a conic gradient.
+  function makeCircle(color) {
+    const circle = document.createElement('canvas');
+    circle.className = 'circle'; circle.fxKey = 'circle' + color;
+    circle.width = 448; circle.height = 228;
+    const c = circle.getContext('2d', {willReadFrequently:true});
+    c.translate(224,114);
+    c.beginPath(); c.ellipse(0,0,180,70,0,0,Math.PI*2);
+    c.strokeStyle = color; c.lineWidth = 2;
+    c.shadowColor = color; c.shadowBlur = 22;
+    c.stroke(); c.stroke(); c.stroke();
+    c.shadowBlur = 0; c.clip();
+    c.fillStyle = color; c.globalAlpha = .45;
+    for (let degree=-90;degree<270;degree+=22) {
+      c.beginPath(); c.moveTo(0,0);
+      c.arc(0,0,182,degree*Math.PI/180,(degree+4)*Math.PI/180);
+      c.fill();
+    }
+    return circle;
+  }
   function castRing(at, color) {
     const key = 'circle' + color;
     if (!spriteBins.has(key)) spriteBins.set(key, []);
-    let circle = spriteBins.get(key).pop();
-    if (!circle) {
-      circle = document.createElement('canvas');
-      circle.className = 'circle'; circle.fxKey = key;
-      circle.width = 448; circle.height = 228;
-      const c = circle.getContext('2d', {willReadFrequently:true});
-      c.translate(224,114);
-      c.beginPath(); c.ellipse(0,0,180,70,0,0,Math.PI*2);
-      c.strokeStyle = color; c.lineWidth = 2;
-      c.shadowColor = color; c.shadowBlur = 22;
-      c.stroke(); c.stroke(); c.stroke();
-      c.shadowBlur = 0; c.clip();
-      c.fillStyle = color; c.globalAlpha = .45;
-      for (let degree=-90;degree<270;degree+=22) {
-        c.beginPath(); c.moveTo(0,0);
-        c.arc(0,0,182,degree*Math.PI/180,(degree+4)*Math.PI/180);
-        c.fill();
-      }
-    }
+    const circle = spriteBins.get(key).pop() || makeCircle(color);
     circle.style.cssText = `left:${at.x}px;top:${at.y+at.h*.38}px;width:${at.w*2.24}px;height:${at.w*1.14}px`;
     circle.fxUntil = performance.now()+920;
     activeSprites.add(circle);
@@ -514,5 +530,5 @@ const FXP = (() => {
     a.innerHTML = '<svg viewBox="-50 -50 100 100"><circle r="46" class="o"/><circle r="38" class="i"/><path class="s" d="M0-38L33 19H-33Z M0 38L-33-19H33Z"/></svg>' + '<b></b>'.repeat(level >= 2 ? 6 : 3);
     el.prepend(a);
   }
-  return { castRing, sprite, sparks, stackDamage, ring: ringFx, hitBox, detail, clearTransient, init, setLevel, get level() { return level; }, hit, kill, bounce, squash, crisis, ghost, aura, setEnv, clearDecals, finisher };
+  return { prepareSpell, castRing, sprite, sparks, stackDamage, ring: ringFx, hitBox, detail, clearTransient, init, setLevel, get level() { return level; }, hit, kill, bounce, squash, crisis, ghost, aura, setEnv, clearDecals, finisher };
 })();

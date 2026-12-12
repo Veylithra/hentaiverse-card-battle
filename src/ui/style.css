@@ -229,6 +229,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 @keyframes circle{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(0)}25%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.1) rotate(120deg)}}
 @keyframes shake{0%,100%{translate:0 0}15%{translate:var(--sk) calc(var(--sk) * -.6)}30%{translate:calc(var(--sk) * -.9) calc(var(--sk) * .5)}50%{translate:calc(var(--sk) * .6) calc(var(--sk) * .4)}70%{translate:calc(var(--sk) * -.4) calc(var(--sk) * -.3)}85%{translate:calc(var(--sk) * .2) 0}}
 /* 카드 반응 */
+/* Recoil values belong to the moving card, never to its descendants. */
+@property --kx{syntax:"<length>";inherits:false;initial-value:0px}
+@property --kr{syntax:"<angle>";inherits:false;initial-value:0deg}
 .foe.freeze{transform:scale(1.06) translate(var(--kx),-4px);transition:none}
 .foe.hit{animation:foeHit .42s cubic-bezier(.2,.8,.3,1)}
 .foe.hitc{animation:foeHitC .48s cubic-bezier(.2,.8,.3,1)}

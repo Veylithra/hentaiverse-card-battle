@@ -223,17 +223,24 @@ const pcm = {};
 // ── 효과음 묶음: 선택한 묶음에 그 이름의 파일이 있으면 파일 소리, 없으면 코드 합성음 ──
 let soundPack = SOUND_PACKS.v2 ? 'v2' : 'v1';
 const packBufs = new Map();      // '묶음:이름' → AudioBuffer
-const packLoading = new Set();
+const packLoading = new Map();
 function packFile(name) { return SOUND_PACKS[soundPack]?.files?.[name]; }
 function loadPackSound(name) {
   const url = packFile(name), key = `${soundPack}:${name}`;
-  if (!url || !audio || packBufs.has(key) || packLoading.has(key)) return;
-  packLoading.add(key);
+  if (!url || !audio || packBufs.has(key)) return;
+  if (packLoading.has(key)) return packLoading.get(key);
   const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  audio.decodeAudioData(bytes.buffer).then(buf => packBufs.set(key, buf)).catch(() => {}).finally(() => packLoading.delete(key));
+  const ready = audio.decodeAudioData(bytes.buffer).then(buf => { packBufs.set(key, buf); }).catch(() => {}).finally(() => packLoading.delete(key));
+  packLoading.set(key, ready);
+  return ready;
 }
-function warmPack() { if (audio) Object.keys(SOUND_PACKS[soundPack]?.files || {}).forEach(loadPackSound); }
+const castNames = { fire:'castFire', cold:'castCold', elec:'castElec', wind:'castWind', holy:'castHoly', dark:'castDark' };
+function warmPack() {
+  if (!audio) return;
+  const priority = (lastState?.player?.warmElements || []).flatMap(el => [castNames[el] || 'castPhys',el === 'phys' ? 'hit' : el]);
+  for (const name of new Set([...priority,'crit',...Object.keys(SOUND_PACKS[soundPack]?.files || {})])) loadPackSound(name);
+}
 function setSoundPack(id) {
   if (!SOUND_PACKS[id] || id === soundPack) return;
   soundPack = id; warmPack();
@@ -293,10 +300,13 @@ function hitSound(element, critical, heavy) {
   const name = element && element !== 'phys' ? element : heavy ? 'hitHeavy' : 'hit';
   playBuf(name, element && element !== 'phys' ? .6 : .7);
 }
-function castSound(element) {
-  if (saintMode && packFile('holy1')) return;   // 성녀는 전용 스킬음을 사용한다
-  const map = { fire:'castFire', cold:'castCold', elec:'castElec', wind:'castWind', holy:'castHoly', dark:'castDark' };
-  playBuf(map[element] || 'castPhys', element === 'holy' ? .7 : .5);
+function castSound(element, stillCasting) {
+  if (!soundEnabled || !audio || (saintMode && packFile('holy1'))) return;
+  const name = castNames[element] || 'castPhys', pack = soundPack;
+  const play = () => playBuf(name, element === 'holy' ? .7 : .5);
+  const ready = loadPackSound(name);
+  if (!ready) { play(); return; }
+  return ready.then(() => { if (stillCasting?.() && soundPack === pack) play(); });
 }
 
 function playSfx(name, opts = {}) {
@@ -448,29 +458,72 @@ async function bgmBuffer(id) {
   if (!bgmBufs.has(id)) bgmBufs.set(id, fetch(BGM[id]).then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).catch(() => null));
   return bgmBufs.get(id);
 }
+// Keep the active loop and any fading loop under the same lifecycle.
+const musicSources = new Set();
+let musicDeparted = false, musicRequest = 0, loadingMap = '', resumePoint = null;
+const canPlayMusic = () => !document.hidden && !musicDeparted && soundEnabled && bgmVol > 0 && audio?.state === 'running';
+function disconnectMusic(node) {
+  musicSources.delete(node);
+  node.src.disconnect();
+  node.g.disconnect();
+}
 function stopBgm(fade = .8) {
-  if (!bgmNode || !audio) { bgmNode = null; bgmMap = ''; return; }
-  const n = bgmNode, t = audio.currentTime; bgmNode = null; bgmMap = '';
-  try { n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(n.g.gain.value, t); n.g.gain.linearRampToValueAtTime(0, t + fade); n.src.stop(t + fade + .05); } catch {}
+  musicRequest++; loadingMap = '';
+  const node = bgmNode;
+  bgmNode = null; bgmMap = '';
+  if (!node) return;
+  const t = audio.currentTime;
+  node.g.gain.cancelScheduledValues(t);
+  node.g.gain.setValueAtTime(node.g.gain.value, t);
+  node.g.gain.linearRampToValueAtTime(0, t + fade);
+  node.src.stop(t + fade + .05);
+}
+function pauseMusic() {
+  if (bgmNode && audio) {
+    resumePoint = { id:bgmMap, offset:(audio.currentTime - bgmNode.start) % bgmNode.src.buffer.duration };
+  }
+  musicRequest++; loadingMap = ''; bgmNode = null; bgmMap = '';
+  for (const node of musicSources) {
+    try { node.src.stop(); } catch {}
+    disconnectMusic(node);
+  }
 }
 async function playBgm() {
-  if (!audio || audio.state !== 'running') return;
   const want = mapId || 'cave';
-  if (!soundEnabled || bgmVol <= 0 || !BGM[want]) { stopBgm(); return; }
-  if (bgmNode && bgmMap === want) { bgmNode.g.gain.setTargetAtTime(bgmLevel(), audio.currentTime, .15); return; }
-  bgmMap = want;
+  if (!canPlayMusic() || !BGM[want]) {
+    if (bgmNode || loadingMap) stopBgm();
+    return;
+  }
+  if (bgmNode && bgmMap === want) {
+    if (loadingMap) { musicRequest++; loadingMap = ''; }
+    return;
+  }
+  if (loadingMap === want) return;
+  const request = ++musicRequest;
+  loadingMap = want;
   const buf = await bgmBuffer(want);
-  if (!buf || bgmMap !== want || mapId !== want) return;
-  stopBgm(1.2); bgmMap = want;
+  if (request !== musicRequest) return;
+  loadingMap = '';
+  if (!buf || !canPlayMusic() || mapId !== want) return;
+  stopBgm(1.2);
   const src = audio.createBufferSource(), g = audio.createGain(), t = audio.currentTime;
+  const offset = resumePoint?.id === want ? Math.max(0, resumePoint.offset) : 0;
+  resumePoint = null;
   src.buffer = buf; src.loop = true;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(bgmLevel(), t + 1.5);
-  src.connect(g); g.connect(audio.destination); src.start(t);
-  bgmNode = { src, g };
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(bgmLevel(), t + (offset ? .12 : 1.5));
+  const node = {src,g,start:t-offset};
+  src.onended = () => disconnectMusic(node);
+  src.connect(g); g.connect(audio.destination); src.start(t,offset);
+  musicSources.add(node); bgmNode = node; bgmMap = want;
 }
-// 소리를 켜거나(화면 첫 터치) 소리 버튼을 누르면 배경음악도 따라간다
+document.addEventListener('visibilitychange', () => document.hidden ? pauseMusic() : playBgm());
+function leaveMusic() { musicDeparted = true; pauseMusic(); }
+addEventListener('pagehide', leaveMusic);
+addEventListener('pageshow', () => { musicDeparted = false; playBgm(); });
+document.addEventListener('freeze', pauseMusic);
+document.addEventListener('resume', playBgm);
 setInterval(() => {
-  if (!audio || audio.state !== 'running') return;
-  if (!soundEnabled || bgmVol <= 0) { if (bgmNode) stopBgm(); return; }
-  if (!bgmNode || bgmMap !== (mapId || 'cave')) playBgm();
+  if (!canPlayMusic()) {
+    if (bgmNode || loadingMap) stopBgm();
+  } else if (!bgmNode || bgmMap !== mapId) playBgm();
 }, 700);

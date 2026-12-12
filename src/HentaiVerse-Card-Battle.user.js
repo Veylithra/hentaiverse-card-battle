@@ -2,7 +2,7 @@
 // @name         HentaiVerse Card Battle
 // @name:ko      헨버스 카드배틀
 // @namespace    local.hentaiverse.card-battle
-// @version      0.8.15
+// @version      0.8.16
 // @description  HentaiVerse 전투를 타로카드 카드게임 화면으로 보여 줍니다
 // @updateURL    https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
 // @downloadURL  https://raw.githubusercontent.com/Veylithra/hentaiverse-card-battle/main/dist/HentaiVerse-Card-Battle.user.js
@@ -473,7 +473,10 @@
   function heroChoice() {
     const job=jobForStyle(readJpxStyle()) || mainSpellJob() || 'saint';
     const id=[settings.heroChar,job,'saint'].find(j=>HERO_JOB_ORDER.includes(j));
-    return {id,job,name:JOB_LABELS[id] || id};
+    const recent = Object.keys(ELEMENT_JOB).filter(e => spellCounts[e] > 0)
+      .sort((a,b) => spellCounts[b] - spellCounts[a]).slice(0,2);
+    const warmElements = [...new Set([JOB_ELEMENT[id] || 'phys',JOB_ELEMENT[job] || 'phys',...recent])];
+    return {id,job,name:JOB_LABELS[id] || id,warmElements};
   }
   function readPlayerLevel(){
     const max=500;
@@ -787,7 +790,7 @@
     const completion = document.querySelector('#pane_completion');
     return {
       type:'hv-side-scroll:state', battleActive:cards.length > 0, playerTurn:false, clock,
-      ...readRound(rows), player:(()=>{const h=heroChoice();return {name:h.name,char:h.id,job:h.job,level:readPlayerLevel(),...readVitals()};})(),
+      ...readRound(rows), player:(()=>{const h=heroChoice();return {name:h.name,char:h.id,job:h.job,warmElements:h.warmElements,level:readPlayerLevel(),...readVitals()};})(),
       heroOptions:HERO_JOB_ORDER.map(id=>({id,label:JOB_LABELS[id]||id})), heroSetting:{char:settings.heroChar}, monsters,
       completion:readCompletion(cards.length>0),
       completionAction:completionControl()?.kind || '',
@@ -1367,7 +1370,7 @@
   // 매크로 확인(포니 퀴즈)이 뜨면 화면을 비켜 준다
   const riddleUp=()=>{ const r=document.getElementById('riddlemaster'); if(!r) return false; const b=r.getBoundingClientRect(); return b.height>40 && b.width>100 && getComputedStyle(r).visibility!=='hidden' && Boolean(r.querySelector('img,input')); };
   function battlePresent(){ return gameCards().length>0 && !riddleUp(); }
-  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.15', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
+  setTimeout(()=>console.info('[헨버스 카드배틀]', {version:'0.8.16', monsterCards:gameCards().length, riddle:riddleUp(), jpxFound:Boolean(findJpxWidget()||findJpxText()), realm:REALM}), 2000);
   function autoOpen(){ if(document.documentElement.dataset.hvBattleView==='hvss' || document.getElementById('hvss-overlay')) { if(host) host.style.display=battlePresent()?'':'none'; return; }  // 횡스크롤이 열려 있으면 양보
     if(nativeResultView && !readCompletion()) { nativeResultView=false; dismissedForPage=false; } if(!overlay && !dismissedForPage && battlePresent()) openOverlay(); if(host) host.style.display=battlePresent()?'':'none'; }
   let host;
