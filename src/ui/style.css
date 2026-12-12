@@ -459,3 +459,11 @@ html[lang="ja"] .act span{white-space:nowrap;letter-spacing:-.05em;font-size:.84
 
 /* Permanently block legacy full-screen effects at every effect quality. */
 #flash,#vignette,.cutin::before{display:none!important}
+
+/* 0.8.4: restore small hit highlights and screen movement at reduced strength. */
+.app.shake{animation:shake .18s ease-out}
+.foe.hit .frame::before,.foe.hitc .frame::before{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;background:rgba(255,238,198,.14);animation:softHit .18s ease-out forwards}
+.hero-card.hurt .frame::before{content:"";position:absolute;inset:0;z-index:5;pointer-events:none;background:rgba(210,80,75,.12);animation:softHit .2s ease-out forwards}
+@keyframes softHit{from{opacity:1}to{opacity:0}}
+.foe.freeze{filter:brightness(1.16) saturate(.85)}
+@media(prefers-reduced-motion:reduce){.foe.hit .frame::before,.foe.hitc .frame::before,.hero-card.hurt .frame::before{display:none}}

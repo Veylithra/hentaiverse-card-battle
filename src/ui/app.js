@@ -481,7 +481,12 @@ function ring(at, size, color, dur = 420) {
   r.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--c:${color};animation-duration:${dur}ms`;
   fxLayer.append(r); setTimeout(() => r.remove(), dur + 40);
 }
-function shake() { /* No full-screen shake during combat. */ }
+function shake(power = 1) {
+  if (lowFx() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const now = performance.now(); if (now - (shake.last ?? -Infinity) < 280) return; shake.last = now;
+  app.style.setProperty('--sk', `${Math.min(4, Math.max(0, 2 * power))}px`);
+  restart(app, 'shake', 190);
+}
 
 // 히트스톱: 맞은 카드를 잠깐 멈춘 뒤 튕겨 나가게
 function hitstop(el, ms, crit) {
@@ -528,7 +533,7 @@ function hurtFx(att, amount, crit) {
     restart(hc, 'hurt', 380); heroPose('hit', 380);
     sprite('slash', c, c.w * 1.7, { rot: 150, dur: 380, cls: 'cut', hue: 330 });
     sparks(c, crit ? 22 : 12, ELEM_COLOR.blood, { speed: 190, size: 7, gravity: 60 });
-    shake(crit ? 2 : 1);   // 0.8.3: 맞을 때 화면 전체가 붉게 번쩍이던 것 제거
+    shake(crit ? 2 : 1);   // 0.8.4: 맞을 때 화면 전체가 붉게 번쩍이던 것 제거
   }, att ? 150 : 0);
 }
 function castFx(element) {
