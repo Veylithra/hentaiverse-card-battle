@@ -2,7 +2,9 @@
 // ── 효과음 (전투 화면에서 직접 재생). 브라우저는 사용자가 화면을 한 번 눌러야 소리를 허용한다. ──
 let audio, noiseBuf, soundEnabled = true;
 const lastSfx = new Map();
-function unlockAudio() {
+function unlockAudio(event) {
+  // Keep the hint under the finger until click so a slot below cannot receive the tap.
+  if (event?.target?.id === 'sound-hint' && event.type !== 'click') return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
   if (!audio || audio.state === 'closed') audio = new Ctx();

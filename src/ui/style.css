@@ -197,7 +197,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pv .piles{display:none}
 
 .pv .banner{top:400px;font-size:34px;padding:10px 40px}
-.pv .sound-hint{top:auto;bottom:200px}
+.pv .sound-hint{top:auto;bottom:255px;touch-action:manipulation}
 .pv .sheet{width:300px;top:60px;right:8px}
 .pv .result-card{min-width:0;width:390px}
 

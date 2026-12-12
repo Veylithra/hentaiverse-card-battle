@@ -282,7 +282,7 @@ function renderQuick(list) {
   $('#quickbar').replaceChildren(...list.map((q, index) => {
     const b = document.createElement('button'); b.type = 'button'; b.title = q.title || `단축 ${index + 1}`;
     const img = document.createElement('img'); img.alt = ''; img.src = q.src; img.referrerPolicy = 'no-referrer';
-    b.append(img); b.addEventListener('click', () => post('quick', { index })); return b;
+    b.append(img); b.addEventListener('click', () => post('quick', { id:q.id, src:q.src })); return b;
   }));
 }
 let heroOptSig = '';
@@ -521,6 +521,13 @@ function applyState(state) {
   setHero(state.player);
   if (state.heroOptions) renderHeroOptions(state.heroOptions, state.heroSetting || {});
   saintMode = state.player?.char === 'saint';
+  if (!effectsLoaded && 'fxLevel' in state) {
+    effectsLoaded = true;
+    if (state.fxLevel !== null) FXP.setLevel(state.fxLevel);
+    markFxLevel();
+    cutinOn = state.cutin !== false;
+    $('#cutin-toggle').checked = cutinOn;
+  }
   hitVoiceOn = state.hitVoice !== false;
   { const hv = $('#hit-voice'); if (hv && hv.checked !== hitVoiceOn) hv.checked = hitVoiceOn; }
   // JPX
@@ -577,7 +584,7 @@ function applyState(state) {
 const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; app.append(fxLayer);
 // 연출 강화 모듈(fxplus.js): 강도는 설정의 '연출'(낮음·보통·높음)
 FXP.init({ root: app, local: el => centerOf(el), stage: $('#room-art'), ambientHost: $('#room'), decalAfter: app.querySelector('.table'), zoomEls: () => [foesEl] });
-FXP.setLevel((() => { try { const v = localStorage.getItem('hvcb-fx'); if (v !== null) return +v; } catch {} return matchMedia('(pointer: coarse)').matches ? 1 : 2; })());
+FXP.setLevel(matchMedia('(pointer: coarse)').matches ? 1 : 2);
 const ELEM_COLOR = { phys:['#fff6d8','#ffd36a'], fire:['#fff1a8','#ff6a2a'], cold:['#e9fbff','#6fd3ff'], elec:['#f6eaff','#a77bff'], wind:['#eaffef','#4fe38f'], holy:['#fffbe6','#ffd45a'], dark:['#f0d9ff','#8a3cff'], heal:['#eafff2','#4fe38f'], blood:['#ffd9d9','#ff3b4e'] };
 const ELEM_FX = { phys:'slash', fire:'fire', cold:'cold', elec:'elec', wind:'wind', holy:'holy', dark:'dark' };
 const lowFx = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -691,7 +698,7 @@ function healFx() {
 }
 
 // ── 컷인: 스킬·치명타 때 직업 카드를 크게 표시 ──
-let cutinOn = (() => { try { return localStorage.getItem('hvcb-cutin') !== '0'; } catch { return true; } })();
+let cutinOn = true;
 let cutinAt = 0;
 const ELEM_NAME = { fire:'FIRE', cold:'FROST', elec:'THUNDER', wind:'GALE', holy:'HOLY', dark:'DARK', phys:'SKILL' };
 function cutIn(kind, element = 'phys') {
@@ -858,9 +865,24 @@ $('#sound-hint').addEventListener('click', unlockAudio);
 $('#res-keep').addEventListener('click', e => resArm(e.currentTarget, '선택한 것만 남기기', () => post('res-keep', { skip: [...uncheckedIn('#res-maps'), ...uncheckedIn('#res-sfx')] })));
 $('#res-reset').addEventListener('click', e => resArm(e.currentTarget, '초기화(전부 다시 받기)', () => post('res-reset')));
 // 연출 강도: 낮음(가독성 연출만) · 보통 · 높음(굴절·배경 깊이·환경 입자 많이)
-{ const seg = $('#fx-level'), mark = () => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.l === FXP.level)); mark();
-  seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; FXP.setLevel(+b.dataset.l); try { localStorage.setItem('hvcb-fx', b.dataset.l); } catch {} mark(); }); }
-{ const cb = $('#cutin-toggle'); cb.checked = cutinOn; cb.addEventListener('change', () => { cutinOn = cb.checked; try { localStorage.setItem('hvcb-cutin', cutinOn ? '1' : '0'); } catch {} if (cutinOn) { cutinAt = 0; cutIn('skill', 'holy'); } }); }
+// The sandboxed frame has no persistent storage. Use the parent settings store.
+let effectsLoaded = false;
+function markFxLevel() {
+  $('#fx-level').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.l === FXP.level));
+}
+markFxLevel();
+$('#fx-level').addEventListener('click', e => {
+  const b = e.target.closest('button[data-l]');
+  if (!b) return;
+  FXP.setLevel(+b.dataset.l);
+  markFxLevel();
+  post('setting', { key: 'fxLevel', value: +b.dataset.l });
+});
+$('#cutin-toggle').addEventListener('change', e => {
+  cutinOn = e.target.checked;
+  post('setting', { key: 'cutin', value: cutinOn });
+  if (cutinOn) { cutinAt = 0; cutIn('skill', 'holy'); }
+});
 // 결과창
 const showNative = () => { result.hidden = true; resultDismissedFor = lastCompletion; post('show-native'); };
 $('#result-native').addEventListener('click', showNative);
