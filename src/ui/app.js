@@ -208,7 +208,7 @@ function damageOn(el, amount, crit, cls = '') {
   const d = document.createElement('div');
   d.className = `dmg${crit ? ' crit' : ''}${cls ? ' ' + cls : ''}`;
   d.innerHTML = `${crit && !cls ? '<small>CRITICAL</small>' : ''}${fmt(amount)}`;
-  const box = cls ? centerOf(el) : FXP.hitBox(el,cards.values());
+  const box = FXP.hitBox(el, combatActors());
   d.style.left = box.x+'px';
   d.style.top = (box.y-box.h*.27)+'px';
   $('#damage-layer').append(d);
@@ -581,35 +581,21 @@ function applyState(state) {
 // 타격점에 그림과 파편을 겹치고, 맞은 카드에만 히트스톱을 적용한다.
 const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; app.append(fxLayer);
 // 연출 강화 모듈(fxplus.js): 강도는 설정의 '연출'(낮음·보통·높음)
-FXP.init({ root: app, local: el => centerOf(el), ambientHost: $('#room'), decalAfter: app.querySelector('.table'), zoomEls: () => [foesEl] });
+FXP.init({ root: app, host: fxLayer, art: CARDFX, ambientHost: $('#room'), decalAfter: app.querySelector('.table'), zoomEls: () => [foesEl] });
 FXP.setLevel(matchMedia('(pointer: coarse)').matches ? 1 : 2);
 const ELEM_COLOR = { phys:['#fff6d8','#ffd36a'], fire:['#fff1a8','#ff6a2a'], cold:['#e9fbff','#6fd3ff'], elec:['#f6eaff','#a77bff'], wind:['#eaffef','#4fe38f'], holy:['#fffbe6','#ffd45a'], dark:['#f0d9ff','#8a3cff'], heal:['#eafff2','#4fe38f'], blood:['#ffd9d9','#ff3b4e'] };
 const ELEM_FX = { phys:'slash', fire:'fire', cold:'cold', elec:'elec', wind:'wind', holy:'holy', dark:'dark' };
 const lowFx = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // app 좌표(디자인 px)로 요소의 가운데
+function* combatActors() {
+  yield $('#hero-card');
+  yield* cards.values();
+}
 function centerOf(el) {
   const a = app.getBoundingClientRect(), r = el.getBoundingClientRect(), s = a.width / app.offsetWidth || 1;
   return { x: (r.left + r.width / 2 - a.left) / s, y: (r.top + r.height / 2 - a.top) / s, w: r.width / s, h: r.height / s };
 }
-function sprite(name, at, size, { rot = 0, dur = 520, cls = '', hue = 0 } = {}) {
-  const src = CARDFX[name]; if (!src) return null;
-  const im = document.createElement('img'); im.src = src; im.alt = ''; im.className = `fxs ${cls}`;
-  im.style.cssText = `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px;--r:${rot}deg;animation-duration:${dur}ms;${hue ? `filter:hue-rotate(${hue}deg)` : ''}`;
-  fxLayer.append(im); setTimeout(() => im.remove(), dur + 40); return im;
-}
-function sparks(at, n, colors, { speed = 160, size = 7, life = 520, gravity = 0, shard = false } = {}) {
-  if (lowFx()) n = Math.ceil(n / 3);
-  // 한꺼번에 너무 많으면(광역·연타) 새 불꽃을 줄인다: 휴대폰에서 DOM 조각이 쌓여 느려지지 않게
-  const busy = fxLayer.childElementCount; if (busy > 160) return; if (busy > 90) n = Math.ceil(n / 2);
-  for (let i = 0; i < n; i++) {
-    const p = document.createElement('i'); p.className = shard ? 'shard' : 'spark';
-    const a = Math.random() * Math.PI * 2, v = speed * (.45 + Math.random() * .75);
-    const dx = Math.cos(a) * v, dy = Math.sin(a) * v + gravity;
-    const sz = size * (.5 + Math.random());
-    p.style.cssText = `left:${at.x}px;top:${at.y}px;width:${shard ? sz * 1.6 : sz}px;height:${shard ? sz * 2.2 : sz}px;--dx:${dx}px;--dy:${dy}px;--rot:${(Math.random() * 720 - 360) | 0}deg;--c1:${colors[0]};--c2:${colors[1]};animation-duration:${life * (.7 + Math.random() * .5)}ms`;
-    fxLayer.append(p); setTimeout(() => p.remove(), life * 1.25);
-  }
-}
+const { sparks, sprite } = FXP;
 function ring(at, size, color, dur = 420) {
   return FXP.ring(at, size * .1, size * .5, color, dur / 1000, 3);
 }
@@ -637,7 +623,7 @@ function hitstop(el, ms, crit) {
   }, ms);
 }
 function hitFx(el, event) {
-  const c = FXP.hitBox(el, cards.values()), elem = Object.prototype.hasOwnProperty.call(ELEM_FX, event.element) ? event.element : 'phys', col = ELEM_COLOR[elem];
+  const c = FXP.hitBox(el, combatActors()), elem = Object.prototype.hasOwnProperty.call(ELEM_FX, event.element) ? event.element : 'phys', col = ELEM_COLOR[elem];
   const crit = Boolean(event.critical), big = c.w * 1.38;
   // Only merge duplicate artwork on the same card within a short burst.
   const now = performance.now();
@@ -660,7 +646,7 @@ function hitFx(el, event) {
   } else shake(event.amount > 5000 ? 1.2 : .6);
 }
 function killFx(el, last = false) {
-  const c = centerOf(el);
+  const c = FXP.hitBox(el, combatActors());
   FXP.kill({ el: el.querySelector('.frame') || el, at: { ...c, floor: c.y + c.h * .52 }, elem: el._elem || 'phys', last });
   sprite('shatter', c, c.w * 2.1, { dur: 800, cls: 'boom' });
   sparks(c, FXP.detail('accent', c) ? 18 : 2, ['#fff4c8', '#d9a441'], { speed: 230, size: 10, life: 900, gravity: 120, shard: true });
@@ -668,9 +654,9 @@ function killFx(el, last = false) {
   el.classList.add('shatter'); setTimeout(() => el.classList.remove('shatter'), 700);
 }
 function hurtFx(att, amount, crit) {
-  const hc = $('#hero-card'), c = centerOf(hc);
+  const hc = $('#hero-card'), c = FXP.hitBox(hc, combatActors());
   if (att) {
-    const a = centerOf(att);
+    const a = FXP.hitBox(att, combatActors());
     att.style.setProperty('--lx', `${(c.x - a.x) * .18}px`); att.style.setProperty('--ly', `${(c.y - a.y) * .18}px`);
     restart(att, 'strike', 380);
   }
@@ -684,15 +670,13 @@ function hurtFx(att, amount, crit) {
   }, att ? 150 : 0);
 }
 function castFx(element) {
-  const hc = $('#hero-card'), c = centerOf(hc), col = ELEM_COLOR[element] || ELEM_COLOR.phys;
+  const hc = $('#hero-card'), c = FXP.hitBox(hc, combatActors()), col = ELEM_COLOR[element] || ELEM_COLOR.phys;
   if (!FXP.detail('cast', c)) return;
-  const mc = document.createElement('i'); mc.className = 'circle';
-  mc.style.cssText = `left:${c.x}px;top:${c.y + c.h * .38}px;width:${c.w * 1.8}px;height:${c.w * .7}px;--c:${col[1]}`;
-  fxLayer.append(mc); setTimeout(() => mc.remove(), 900);
+  FXP.castRing(c,col[1]);
   sparks({ x: c.x, y: c.y + c.h * .3 }, 12, col, { speed: 90, size: 5, life: 800, gravity: -160 });
 }
 function healFx() {
-  const hc = $('#hero-card'), c = centerOf(hc);
+  const hc = $('#hero-card'), c = FXP.hitBox(hc, combatActors());
   sprite('heal', c, c.w * 1.8, { dur: 900, cls: 'rise' });
   sparks(c, 14, ELEM_COLOR.heal, { speed: 70, size: 6, life: 1000, gravity: -140 });
 }
@@ -717,7 +701,7 @@ function cutIn(kind, element = 'phys') {
 // 내 카드가 대상으로 짧게 돌진(가로는 반쯤만)
 function lungeTo(el) {
   const hc = $('#hero-card'); if (!el) return restart(hc, 'lunge', 340);
-  const a = centerOf(hc), b = centerOf(el);
+  const a = FXP.hitBox(hc, combatActors()), b = FXP.hitBox(el, combatActors());
   hc.style.setProperty('--lx', `${(b.x - a.x) * .12}px`); hc.style.setProperty('--ly', `${(b.y - a.y) * .16}px`);
   restart(hc, 'lunge', 340);
 }
