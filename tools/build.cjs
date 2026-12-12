@@ -76,7 +76,7 @@ const cardfxDir = path.join(root, 'assets/cardfx');
 const cardPack = {};
 if (fs.existsSync(cardfxDir)) for (const f of fs.readdirSync(cardfxDir).sort()) if (/\.(webp|png)$/.test(f)) {
   const k = f.replace(/\.\w+$/, ''), v = data(`assets/cardfx/${f}`);
-  if (/^(?:[njo]-|cardback$|hall$)/.test(k)) cardPack[k] = v; else cardfx[k] = v;
+  if (/^(?:[njo]-|cardback$|hall(?:-\w+)?$)/.test(k)) cardPack[k] = v; else cardfx[k] = v;
 }
 const cardPackBody = JSON.stringify(cardPack);
 const cardPackMeta = { h: require('node:crypto').createHash('sha1').update(cardPackBody).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(cardPackBody) / 1024) };

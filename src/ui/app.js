@@ -226,13 +226,14 @@ function setHero(p) {
 let buffSig = '', quickSig = '';
 function renderBuffs(list) {
   const box = $('#buffs');
-  const sig = JSON.stringify([list, box.clientWidth]); if (sig === buffSig) return; buffSig = sig;
-  // 한 줄에 들어가는 만큼만 보이고, 넘치면 마지막 칸을 "+N"으로
-  const size = parseFloat(getComputedStyle(box).getPropertyValue('--bs')) || 34, gap = parseFloat(getComputedStyle(box).columnGap) || 6;
-  const cap = Math.max(1, Math.floor((box.clientWidth + gap) / (size + gap)));
+  const sig = JSON.stringify([list, box.clientWidth, app.className]); if (sig === buffSig) return; buffSig = sig;
+  // 여러 줄(화면마다 --bmax 줄)까지 채우고, 넘치면 마지막 칸을 "+N"으로. 쓴 줄 수는 --brows로 알려 아래 칸들을 내린다
+  const cs = getComputedStyle(box), size = parseFloat(cs.getPropertyValue('--bs')) || 34, gap = parseFloat(cs.columnGap) || 6;
+  const maxRows = parseInt(cs.getPropertyValue('--bmax')) || 1;
+  const perRow = Math.max(1, Math.floor((box.clientWidth + gap) / (size + gap))), cap = perRow * maxRows;
   const shown = list.length > cap ? list.slice(0, cap - 1) : list;
   const items = shown.map(b => {
-    const el = document.createElement('div'); el.className = 'buff'; el.title = b.name || '';
+    const el = document.createElement('div'); el.className = 'buff'; el.title = `${b.name || ''}${b.turns ? ` (${b.turns})` : ''}`;
     const img = document.createElement('img'); img.src = b.src; img.alt = ''; img.referrerPolicy = 'no-referrer';
     const t = document.createElement('span'); t.textContent = b.turns || '';
     el.append(img, t); return el;
@@ -243,6 +244,7 @@ function renderBuffs(list) {
     items.push(more);
   }
   box.replaceChildren(...items);
+  app.style.setProperty('--brows', String(Math.max(1, Math.ceil(items.length / perRow))));
 }
 function renderQuick(list) {
   const sig = JSON.stringify(list); if (sig === quickSig) return; quickSig = sig;
@@ -271,7 +273,9 @@ function applyMap(id, setting) {
   mapId = id;
   // 장식 홀 그림이 있으면 그걸 깔고 맵마다 색만 바꾼다(동굴=보라, 숲=초록, 신전=금빛)
   const ra = $('#room-art');
-  if (CARDFX.hall) { ra.style.backgroundImage = `url("${CARDFX.hall}")`; ra.classList.add('hall'); ra.dataset.map = id; }
+  // 맵마다 전용 TCG 배경(hall-<맵>)이 있으면 그걸, 없으면 공용 홀을 색만 바꿔 쓴다. 배경음악도 같은 맵으로(playBgm)
+  const own = realSrc(CARDFX[`hall-${id}`]), hall = own || realSrc(CARDFX.hall);
+  if (hall) { ra.style.backgroundImage = `url("${hall}")`; ra.classList.add('hall'); ra.dataset.map = own ? '' : id; ra.classList.toggle('own', Boolean(own)); app.classList.toggle('ownbg', Boolean(own)); }
   else ra.style.backgroundImage = STAGES[id] ? `url("${STAGES[id]}")` : '';
   app.dataset.map = id;
   playBgm();

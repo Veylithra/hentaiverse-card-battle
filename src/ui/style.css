@@ -419,3 +419,30 @@ button{font:inherit;color:inherit;cursor:pointer}
   filter:drop-shadow(0 0 18px var(--c2));animation:ciHero 1s cubic-bezier(.15,.9,.2,1) forwards}
 .ci-band::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 transparent}
 .pv .ci-card{left:2%;width:52%}
+
+/* ── 버프칸 여러 줄: 줄 수(--brows)만큼 로그·퀵바를 내린다 ── */
+.app{--brows:1}
+.buffs{flex-wrap:wrap;overflow:hidden;align-content:flex-start;--bmax:3;height:calc(var(--bs) * var(--brows) + 7px * (var(--brows) - 1))}
+.buff{width:var(--bs);height:var(--bs);flex:0 0 var(--bs);box-sizing:border-box}
+.buff img{display:block}
+.log{top:calc(196px + (var(--brows) - 1) * 41px);height:calc(236px - (var(--brows) - 1) * 20px)}
+.log ol{overflow:hidden;max-height:calc(100% - 34px)}
+.quick{top:calc(452px + (var(--brows) - 1) * 21px);grid-template-rows:repeat(3,48px)}
+.ml .buffs{--bmax:2;--bs:30px;gap:6px;width:356px}
+.ml .log{top:calc(162px + (var(--brows) - 1) * 36px);height:calc(176px - (var(--brows) - 1) * 26px)}
+.ml .quick{top:calc(350px + (var(--brows) - 1) * 10px)}
+.pv .buffs{left:8px;right:auto;top:140px;width:414px;justify-content:flex-start;gap:4px;--bs:22px;--bmax:2}
+.pv .buff span{font-size:8px}
+.pv .foes{top:calc(150px + (var(--brows) - 1) * 26px + 22px)}
+.pv .foes.many{top:calc(140px + (var(--brows) - 1) * 26px + 22px)}
+
+.room-art.hall.own{filter:brightness(.74) saturate(1.02)}
+
+/* 맵 전용 배경일 때: 배경이 보이도록 보라 물들임을 줄이고, 테이블을 반투명하게·맵 색으로 */
+.room-art.hall.own{filter:brightness(.9) saturate(1.05)}
+.room-art.hall.own+.room-tint{opacity:.38}
+.app.ownbg .table{background:radial-gradient(ellipse at 50% 45%,rgba(var(--tb),.28),rgba(var(--tb),.42) 55%,rgba(20,12,34,.62) 82%);backdrop-filter:blur(2px)}
+.app{--tb:72,48,120}
+.app[data-map="forest"]{--tb:20,70,60}
+.app[data-map="cave"]{--tb:50,34,110}
+.app[data-map="ruins"]{--tb:96,64,40}
