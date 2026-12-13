@@ -90,7 +90,10 @@ for (const [name, b] of Object.entries(packs)) {
   assetIndex[name] = { ...packMeta[name], h: crypto0.createHash('sha1').update(text).digest('hex').slice(0, 10), kb: Math.round(Buffer.byteLength(text) / 1024) };
 }
 const source = readSrc('src/HentaiVerse-Card-Battle.user.js');
+const scriptIcon = data('assets/cardfx/j-saint.webp');
+if (!scriptIcon?.startsWith('data:image/webp;base64,')) throw new Error('Missing userscript icon');
 let built = source
+  .replace('__HVS_SCRIPT_ICON__', scriptIcon)
   .replace('__HVS_UI_DOCUMENT__', JSON.stringify(html))
   .replace('__HVS_ASSET_INDEX__', JSON.stringify(assetIndex))
   .replace('__HVS_MAP_IDS__', JSON.stringify(mapIds))
