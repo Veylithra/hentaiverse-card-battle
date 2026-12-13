@@ -167,7 +167,7 @@ let targetId = '';
 function setTarget(id) { targetId = id; for (const [k, el] of cards) el.classList.toggle('target', k === id && !el.classList.contains('dead')); }
 function renderFoes(list) {
   const items = [...list].sort((a, b) => String(a.slot).localeCompare(String(b.slot)));
-  const sig = JSON.stringify(items.map(m => [m.id, m.name, m.hp, m.cardKey, isDead(m), Boolean(cardArt(m)), m.rarity]));
+  const sig = JSON.stringify(items.map(m => [m.id, m.name, m.hp, m.cardKey, isDead(m), Boolean(cardArt(m)), m.rarity, m.slot, m.ownArt]));
   if (sig === sigFoes) return;
   sigFoes = sig;
   const keep = new Set(items.map(m => m.id));
@@ -179,11 +179,16 @@ function renderFoes(list) {
     if (!el) { el = makeFoe(m); el.dataset.id = m.id; cards.set(m.id, el); fresh = true; }
     if (foesEl.children[i] !== el) foesEl.insertBefore(el, foesEl.children[i] || null);
     if (fresh) { const t = isDead(m) ? (el.classList.remove('drawing'), 0) : drawCard(el); if (isNamed(m) && !isDead(m)) cardLater(() => warnCutIn(m), t + 120); }
+    const src = cardArt(m);
+    const prev = el._face;
+    if (prev && prev.i===i && prev.src===src && prev.name===m.name && prev.slot===m.slot &&
+        prev.hp===m.hp && prev.dead===isDead(m) && prev.rarity===m.rarity && prev.own===m.ownArt && prev.level===FXP.level) return;
+    el._face = {i,src,name:m.name,slot:m.slot,hp:m.hp,dead:isDead(m),rarity:m.rarity,own:m.ownArt,level:FXP.level};
     setText(el.querySelector('.num'), roman(i + 1));
     setText(el.querySelector('.name'), m.name || '몬스터');
     el.title = m.name || '';
     setText(el.querySelector('.gem'), m.slot || '');
-    const img = el.querySelector('img'), src = cardArt(m);
+    const img = el.querySelector('img');
     if (src && img.getAttribute('src') !== src) img.src = src;
     img.style.visibility = src ? '' : 'hidden';
     const hp = Number.isFinite(m.hp) ? Math.max(0, Math.min(100, m.hp)) : (isDead(m) ? 0 : 100);
@@ -305,14 +310,15 @@ const HALLS = {};
 function onPack(name, data) {
   if (!data || typeof data !== 'object') return;
   if (name.startsWith('map-')) {
-    const id = name.slice(4);
+    const id = name.slice(4), oldMusic = BGM[id];
     if (data.hall) HALLS[id] = data.hall; if (data.bgm) BGM[id] = data.bgm;
-    bgmBufs.delete(id);
+    if (data.bgm && data.bgm !== oldMusic) bgmBufs.delete(id);
     if (id === mapId) { mapId = ''; applyMap(id); }
   } else if (name.startsWith('sfx-')) {
     const id = name.slice(4);
     SOUND_PACKS[id] = { ...(SOUND_PACKS[id] || { label: id, volume: {} }), files: data.files || {} };
     for (const k of [...packBufs.keys()]) if (k.startsWith(id + ':')) packBufs.delete(k);
+    for (const k of packLoading.keys()) if (k.startsWith(id + ':')) packLoading.delete(k);
     if (id === soundPack) warmPack();
   }
 }
