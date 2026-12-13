@@ -937,18 +937,28 @@ function onEvent(event) {
 document.querySelectorAll('.act[data-cmd]').forEach(b => b.addEventListener('click', () => post('command', { key: b.dataset.cmd })));
 $('#jpx-main').addEventListener('click', () => post('jpx-toggle'));
 $('#jpx-panel').addEventListener('click', () => post('jpx-panel'));
+const stopNotice = document.createElement('div');
+stopNotice.id = 'jpx-reason';
+stopNotice.setAttribute('role','status');
+stopNotice.hidden = true;
+$('#actions').append(stopNotice);
 function renderJpx(state) {
   // JPX
   const jpx = state.jpx, jb = $('#jpx-main');
   updateActions(jpx, state.jpxPanel);
   jb.hidden = !jpx; $('#jpx-panel').hidden = !state.jpxPanel;
   setText($('#jpx-panel'), state.jpxPanel?.view === 'full' ? 'JPX 창 닫기' : 'JPX 창');
+  stopNotice.hidden = !jpx?.stop;
+  if (!jpx?.stop) setText(stopNotice,'');
   if (jpx) {
     const mode = /AUTO/.test(jpx.mode) ? 'AUTO' : /MANUAL/.test(jpx.mode) ? 'MANUAL' : 'JPX';
     setText($('#jpx-mode'), mode); setText($('#jpx-delay'), jpx.delay ? `${jpx.delay}ms` : '—');
     jb.classList.toggle('mode-auto', mode === 'AUTO');
     const stop = String(jpx.stop || '').trim(); jb.classList.toggle('jpx-stop', !!stop);
-    if (stop) setText($('#jpx-delay'), '멈춤');
+    if (stop) {
+      setText($('#jpx-delay'), '멈춤');
+      setText(stopNotice, stop);
+    }
     jb.title = stop ? `JPX 멈춤: ${stop}` : 'JPX 수동/자동 전환';
   }
   reportJpxRect();
