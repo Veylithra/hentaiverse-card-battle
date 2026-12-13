@@ -5,7 +5,7 @@ HentaiVerse 전투 화면을 타로카드 카드게임 화면으로 바꿔 보�
 
 ![전투 화면](docs/battle.gif)
 
-[전투 영상 (mp4)](docs/battle.mp4)
+[현재 전투 화면](docs/battle.jpg) · [전투 연출](docs/battle-action.jpg) · [화면 비교 이미지](docs/overview.jpg) · [전투 영상 MP4](docs/battle.mp4)
 
 ## 설치
 Tampermonkey / Violentmonkey에서 쓰는 언어 하나만 설치합니다.
