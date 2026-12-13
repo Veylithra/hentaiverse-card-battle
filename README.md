@@ -7,6 +7,21 @@ HentaiVerse 전투 화면을 타로카드 카드게임 화면으로 바꿔 보�
 
 [현재 전투 화면](docs/battle.jpg) · [전투 연출](docs/battle-action.jpg) · [화면 비교 이미지](docs/overview.jpg) · [전투 영상 MP4](docs/battle.mp4)
 
+## Development story / 제작 과정
+
+These four snapshots trace the visual evolution behind the HentaiVerse battle projects: from the original text-focused page to custom character art, clearer combat information and a more polished battle scene. They are historical milestones; the live preview above shows the current TCG presentation.
+
+| 00 · Starting point | 01 · First visual pass |
+|---|---|
+| The original battle page, with its native controls and combat log. | The early layout begins adding custom art and a dedicated combat stage. |
+| ![Stage 00](docs/evolution/00.gif) | ![Stage 01](docs/evolution/01.gif) |
+
+| 02 · Cards and character presentation | 03 · Refining the battle view |
+|---|---|
+| Character and monster art gain a clearer place alongside battle information. | Framing, readability and combat presentation continue to improve. |
+| ![Stage 02](docs/evolution/02.gif) | ![Stage 03](docs/evolution/03.gif) |
+
+The companion Side Scroll project takes the same HentaiVerse data into a moving battlefield; this project turns it into a card-battle view. Both are visual layers over the real game.
 ## 설치
 Tampermonkey / Violentmonkey에서 쓰는 언어 하나만 설치합니다.
 
