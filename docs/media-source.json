@@ -1,11 +1,31 @@
 {
-  "language": "en",
-  "userscript": "hentaiverse-card-battle",
-  "version": "0.8.23",
-  "source": "Local render of the distributed English UI with example battle state and replayed UI combat events. Not a recording of logged-in live combat.",
-  "silent": true,
-  "recorded_frames": 64,
-  "seconds": 9.009,
-  "mobile": "Touch layout emulated at fixed dimensions.",
-  "pending_comfyui_candidates_included": false
+  "english_preview": {
+    "language": "en",
+    "userscript": "hentaiverse-card-battle",
+    "version": "0.8.23",
+    "source": "Local render of the distributed English UI with example battle state and replayed UI combat events. Not a recording of logged-in live combat.",
+    "silent": true,
+    "recorded_frames": 64,
+    "seconds": 9.009,
+    "mobile": "Touch layout emulated at fixed dimensions.",
+    "pending_comfyui_candidates_included": false
+  },
+  "battle_gif": {
+    "source": "Previously exported GIF from the user-supplied original battle recording; restored unchanged.",
+    "original_filename": "03 TCG.mp4",
+    "original_source_sha256": "16e47bb5637b71288e99c2e08c13e7b226a0e2de6db100293940c77803aa2c77",
+    "ui_language": "ko (as recorded)",
+    "fps": 10,
+    "loop": 0,
+    "project": "tcg",
+    "file": "battle.gif",
+    "sha256": "bb2f7cdb88f7386bafcd093c6688f21cbb0ce482a6b769299f760d78a7f3ad83",
+    "bytes": 6428499,
+    "size": [
+      720,
+      406
+    ],
+    "frames": 81,
+    "seconds": 8.1
+  }
 }
