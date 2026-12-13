@@ -1,6 +1,6 @@
 // ── 소리: 핸버스 횡스크롤 0.16.47의 효과음·성녀 스킬음·피격음·배경음악을 그대로 가져옴 ──
 // ── 효과음 (전투 화면에서 직접 재생). 브라우저는 사용자가 화면을 한 번 눌러야 소리를 허용한다. ──
-let audio, noiseBuf, soundEnabled = true;
+let audio, soundEnabled = true;
 const lastSfx = new Map();
 let audioWarmQueued = false;
 function unlockAudio(event) {
@@ -28,12 +28,6 @@ function updateSoundHint() {
 // 터치 기기는 pointerdown만으로는 소리 재생 허락이 안 나서, 손을 뗄 때(pointerup/touchend/click)에도 켠다.
 // 첫 터치가 버튼이어도 그 버튼은 그대로 눌리고 소리도 같이 켜진다.
 for (const type of ['pointerdown', 'pointerup', 'touchend', 'mousedown', 'click', 'keydown']) document.addEventListener(type, unlockAudio, true);
-function noise() {
-  if (noiseBuf) return noiseBuf;
-  noiseBuf = audio.createBuffer(1, audio.sampleRate * .8, audio.sampleRate);
-  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  return noiseBuf;
-}
 function bus(vol, at) { const g = audio.createGain(); g.gain.setValueAtTime(.0001, at); g.gain.linearRampToValueAtTime(vol, at + .004); g.connect(master()); return g; }
 let masterGain;
 function master() {
@@ -48,12 +42,6 @@ function tone(type, f0, f1, at, dur, vol) {
   const o = audio.createOscillator(), g = bus(vol, at);
   o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), at + dur);
   g.gain.exponentialRampToValueAtTime(.0001, at + dur); o.connect(g); o.start(at); o.stop(at + dur + .02);
-}
-function hiss(type, f0, f1, q, at, dur, vol) {
-  const src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = bus(vol, at);
-  src.buffer = noise(); f.type = type; f.Q.value = q;
-  f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), at + dur);
-  g.gain.exponentialRampToValueAtTime(.0001, at + dur); src.connect(f).connect(g); src.start(at, Math.random() * .3, dur + .05);
 }
 // ── 미리 만들어 둔 효과음(버퍼): 타격음은 데미지 숫자가 뜰 때마다 나므로 재생할 때 노드 2개만 쓴다 ──
 const SR = 22050; // 효과음 버퍼는 22kHz로 만든다(만드는 시간 절반, 소리 차이는 거의 없음)
@@ -238,7 +226,11 @@ function loadPackSound(name) {
   if (packLoading.has(key)) return packLoading.get(key);
   const b64 = url.slice(url.indexOf(',') + 1), bin = atob(b64), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const ready = audio.decodeAudioData(bytes.buffer).then(buf => { packBufs.set(key, buf); }).catch(() => {}).finally(() => packLoading.delete(key));
+  const ready = audio.decodeAudioData(bytes.buffer).then(buf => {
+    if (packLoading.get(key) === ready) packBufs.set(key, buf);
+  }).catch(() => {}).finally(() => {
+    if (packLoading.get(key) === ready) packLoading.delete(key);
+  });
   packLoading.set(key, ready);
   return ready;
 }
@@ -266,17 +258,17 @@ function sound(name) {
   if (!bank[name]) {
     if (!pcm[name] && recipes[name]) pcm[name] = recipes[name]();
     if (!pcm[name] || !audio) return null;
-    const b = audio.createBuffer(1, pcm[name].length, SR); b.copyToChannel(pcm[name], 0); bank[name] = b;
+    const b = audio.createBuffer(1, pcm[name].length, SR); b.copyToChannel(pcm[name], 0); bank[name] = b; delete pcm[name];
   }
   return bank[name];
 }
 function warmSounds() {
   if (!recipes) buildBank();
   if (!bank) bank = {};
-  const left = Object.keys(recipes).filter(k => !pcm[k] && !packFile(k));
+  const left = Object.keys(recipes).filter(k => !bank[k] && !pcm[k] && !packFile(k));
   if (!left.length) return;
   const idle = window.requestIdleCallback || (fn => setTimeout(fn, 120));
-  idle(() => { pcm[left[0]] = recipes[left[0]](); warmSounds(); }, { timeout: 3000 });
+  idle(() => { const k=left[0]; if (!bank[k] && !pcm[k] && !packFile(k)) pcm[k] = recipes[k](); warmSounds(); }, { timeout: 3000 });
 }
 let voices = 0;
 // 겹쳐도 예쁘게: 음이 있는 소리는 모두 A장조 음으로 맞추고, 음높이를 흔들지 않으며,
@@ -324,32 +316,12 @@ function playSfx(name, opts = {}) {
   lastSfx.set(name, now);
   const t = now + (opts.delay || 0);
   // 예전 합성음 대신 새 버퍼 소리(라그풍)로 낸다. 타격·시전·피격은 화면 이벤트에서 따로 낸다.
-  if (['swing', 'thud', 'kill', 'round'].includes(name)) { setTimeout(() => playBuf(name, name === 'round' ? .7 : .6), (opts.delay || 0) * 1000); return; }
-  if (['cast', 'hit', 'boom', 'crit', 'hurt'].includes(name)) return;
+  if (['swing', 'thud', 'kill', 'round'].includes(name)) {
+    const play = () => playBuf(name, name === 'round' ? .7 : .6);
+    if (opts.delay > 0) setTimeout(play, opts.delay * 1000); else play();
+    return;
+  }
   switch (name) {
-    case 'swing': hiss('bandpass', 600, 3000, 1.1, t, .18, .3); break;
-    case 'cast':
-      [523, 659, 784, 1047, 1319].forEach((f, k) => tone('triangle', f, f * 1.01, t + k * .04, .26, .09));
-      hiss('bandpass', 300, 3600, .7, t + .1, .38, .22); break;
-    case 'hit':
-      hiss('highpass', 3200, 1600, .7, t, .05, .55);
-      tone('square', 1500, 600, t, .07, .12);
-      tone('sine', opts.heavy ? 160 : 240, 60, t, .12, opts.heavy ? .55 : .3); break;
-    case 'boom':
-      hiss('lowpass', 2200, 120, .6, t, .45, .7);
-      tone('sine', 120, 38, t, .38, .7);
-      tone('triangle', 900, 260, t, .14, .1); break;
-    case 'crit':
-      tone('sine', 2093, 2093, t, .32, .16); tone('sine', 3136, 3136, t + .03, .28, .11); tone('sine', 4186, 4186, t + .06, .22, .06); break;
-    case 'hurt': tone('sawtooth', 240, 70, t, .18, .22); hiss('lowpass', 1000, 200, .5, t, .14, .35); break;
-    case 'kill':
-      tone('sine', 90, 28, t, .7, .8); hiss('lowpass', 3000, 90, .7, t, .9, .7);
-      tone('sine', 900, 260, t, .22, .3);
-      hiss('bandpass', 5200, 700, 1.4, t + .05, 1.1, .28);
-      hiss('highpass', 7000, 3500, .7, t + .15, .8, .09);
-      [1568, 2093, 2637].forEach((f, k) => tone('triangle', f, f, t + .12 + k * .09, .25, .08)); break;
-    case 'thud': tone('sine', 180, 40, t, .22, .6); hiss('lowpass', 1800, 300, .6, t, .12, .4); break;
-    case 'round': [523, 659, 784, 1047].forEach((f, k) => tone('square', f, f, t + k * .07, .12, .07)); break;
     case 'named':
       if (packFile('named')) { playBuf('named', .6); break; }
       tone('sine', 392, 392, t, .35, .12); tone('sine', 311.1, 311.1, t + .32, .5, .12); break;
@@ -462,7 +434,16 @@ function setBgmVol(v) {
 const bgmLevel = () => soundEnabled ? bgmVol * 1.1 : 0;
 async function bgmBuffer(id) {
   if (!BGM[id] || !audio) return null;
-  if (!bgmBufs.has(id)) bgmBufs.set(id, fetch(BGM[id]).then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).catch(() => null));
+  // Keep two decoded tracks for map changes. A playing source owns its own buffer.
+  if (!bgmBufs.has(id)) {
+    if (bgmBufs.size >= 2) bgmBufs.delete(bgmBufs.keys().next().value);
+    const pending = fetch(BGM[id]).then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).catch(() => {
+      // Allow recovery on the existing music heartbeat, without retrying every frame.
+      setTimeout(() => { if (bgmBufs.get(id) === pending) bgmBufs.delete(id); }, 15000);
+      return null;
+    });
+    bgmBufs.set(id, pending);
+  }
   return bgmBufs.get(id);
 }
 // Keep the active loop and any fading loop under the same lifecycle.
